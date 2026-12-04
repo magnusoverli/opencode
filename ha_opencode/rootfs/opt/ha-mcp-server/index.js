@@ -78,6 +78,7 @@ import { validateYamlStructure, resolveConfigPath } from "./lib/validation.js";
 import { validateConfigTemplates } from "./lib/template-validation.js";
 import { configApplyGuidance } from "./lib/config-apply.js";
 import { createSafeConfigWriter } from "./lib/safe-config-store.js";
+import { createConfigPatchBatch } from "./lib/config-patch-batch.js";
 import { applyConfigTextPatch } from "./lib/config-text-patch.js";
 import { captureHomeAssistantPage } from "./lib/screenshot.js";
 import { extractContentFromHtml, extractConfigurationSection, extractYamlExamples } from "./lib/html-parser.js";
@@ -2989,6 +2990,21 @@ const TOOLS = [
     annotations: { readOnly: false, idempotent: false, destructive: true },
   },
 
+  {
+    name: "patch_config_batch_safe",
+    description: "Start or resume a model-free serial batch of reviewed patch_config_safe requests. Obtain native approval for the exact queue SHA-256; never use an ongoing approval for a different digest. The private JSON queue must be under backups/. Returns immediately; status reports durable progress. Stops on drift or uncertain writer recovery. Does not reload Home Assistant.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["run", "status"] },
+        queue_sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        queue_path: { type: "string", description: "Required for run: reviewed queue path relative to /homeassistant." },
+      },
+      required: ["action", "queue_sha256"], additionalProperties: false,
+    },
+    annotations: { readOnly: false, idempotent: false, destructive: true },
+  },
+
   // === DECISION NOTES ===
   {
     name: "remember_decision",
@@ -4332,7 +4348,19 @@ registerRequestHandler(ListToolsRequestSchema, async () => {
 });
 
 // --- Call Tool ---
-async function handleToolCall(request) {
+const configPatchBatch = createConfigPatchBatch({
+  root: HA_CONFIG_DIR,
+  validate: async () => (await callHA("/config/core/check_config", "POST", null, CHECK_CONFIG_TIMEOUT_MS))?.result === "valid",
+  apply: async entry => {
+    let saved = false;
+    await handleToolCall({ params: { name: "patch_config_safe", arguments: { ...entry, dry_run: false } } },
+      transaction => { saved = transaction.saved === true && transaction.validated === true &&
+        transaction.revision === entry.expected_candidate; });
+    return saved;
+  },
+});
+
+async function handleToolCall(request, observeWrite) {
   const { name, arguments: args } = request.params;
   sendLog("info", "mcp-server", { action: "call_tool", tool: name });
 
@@ -5305,6 +5333,24 @@ async function handleToolCall(request) {
       }
 
       // === SAFE CONFIG WRITER ===
+      case "patch_config_batch_safe": {
+        if (!isToolAvailable("patch_config_safe") || !args ||
+            Object.keys(args).some(key => !["action", "queue_path", "queue_sha256"].includes(key)) ||
+            !["run", "status"].includes(args.action)) {
+          throw new Error("Invalid or unavailable guarded batch request.");
+        }
+        throwIfRequestCancelled();
+        let data;
+        try {
+          data = args.action === "status" ? configPatchBatch.status(args.queue_sha256) :
+            withRequestSignal(undefined, () => configPatchBatch.start(args.queue_sha256, args.queue_path));
+        } catch (error) {
+          // Filesystem exceptions and malformed JSON may embed private data.
+          throw new Error(/^[a-z_]+$/.test(error.message) ? error.message : "batch_preflight_failed");
+        }
+        return makeCompatibleResponse({ content: [createTextContent(JSON.stringify(data))] });
+      }
+
       case "patch_config_safe":
       case "write_config_safe": {
         const isPatch = name === "patch_config_safe";
@@ -5632,6 +5678,7 @@ async function handleToolCall(request) {
           },
         });
         const success = transaction.status === "saved";
+        observeWrite?.(transaction);
         let responseText = `# Safe Config Write - ${success ? "SUCCESS" : "FAILED"}\n\n`;
         responseText += `**File:** \`${file_path}\`\n`;
         responseText += `**HA Config Validation:** ${validationResult}\n`;

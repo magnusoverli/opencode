@@ -165,10 +165,12 @@ RUN apt-get update \
         python3 \
         python3-venv \
         tmux \
+        util-linux \
     && command -v ssh >/dev/null \
     && command -v ssh-keygen >/dev/null \
     && command -v ssh-keyscan >/dev/null \
     && command -v setpriv >/dev/null \
+    && test -x /usr/bin/flock \
     && test "$(command -v node)" = /usr/local/bin/node \
     && test "$(node --version)" = "v${NODE_VERSION}" \
     && npm --version >/dev/null \
