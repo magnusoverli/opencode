@@ -75,6 +75,7 @@ const MUTATING_TOOLS = [
   { name: "fire_event", arguments: { event_type: "test_event" } },
   { name: "write_config_safe", arguments: { file_path: "automations.yaml", content: "[]" } },
   { name: "patch_config_safe", arguments: { file_path: "automations.yaml", edits: [{ old_text: "a", new_text: "b" }] } },
+  { name: "patch_config_batch_safe", arguments: { action: "status", queue_sha256: "0".repeat(64) } },
   { name: "check_config_syntax", arguments: { content: "{}" } },
   { name: "validate_config", arguments: {} },
   { name: "update_component", arguments: { component: "core" } },
@@ -122,6 +123,7 @@ describe("MCP tool-profile enforcement", () => {
     expect(compactNames).not.toContain("call_service");
     expect(compactNames).not.toContain("write_config_safe");
     expect(compactNames).not.toContain("patch_config_safe");
+    expect(compactNames).not.toContain("patch_config_batch_safe");
     expect(compactNames).toContain("supervisor_app_inspect");
     expect(compactNames).toContain("supervisor_app_preview");
     expect(compactNames).not.toContain("supervisor_app_apply");
@@ -146,6 +148,7 @@ describe("MCP tool-profile enforcement", () => {
     const configurationNames = configuration.tools.map((tool) => tool.name);
     expect(configurationNames).toContain("write_config_safe");
     expect(configurationNames).toContain("patch_config_safe");
+    expect(configurationNames).toContain("patch_config_batch_safe");
     expect(configurationNames).toContain("supervisor_app_inspect");
     expect(configurationNames).toContain("supervisor_app_preview");
     expect(configurationNames).not.toContain("supervisor_app_apply");

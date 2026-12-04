@@ -196,7 +196,8 @@ async function disposeRegistrations(registrations) {
 }
 
 export function retainDirectReviewTools(editor) {
-  for (const name of ["homeassistant_get_agent_capabilities", "homeassistant_supervisor_app_apply"]) {
+  for (const name of ["homeassistant_get_agent_capabilities", "homeassistant_supervisor_app_apply",
+    "homeassistant_patch_config_batch_safe"]) {
     editor.update(name, tool => { tool.options = { ...tool.options, codemode: false }; });
   }
 }
@@ -251,6 +252,20 @@ export function createSetup({ readSecret = readCallerSecret, resolveExternal = r
         // path. Pinned V2 does not run per-tool hooks for nested Code Mode calls.
         registrations.push(await ctx.tool.transform(retainDirectReviewTools));
       }
+      registrations.push(await ctx.tool.hook("execute.before", async event => {
+        if (event.tool !== "homeassistant_patch_config_batch_safe" || event.input?.action !== "run") return;
+        const { queue_sha256, queue_path } = event.input;
+        if (typeof queue_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(queue_sha256)) {
+          throw new Error("Invalid guarded batch digest.");
+        }
+        await ctx.permission.assert({
+          sessionID: event.sessionID, agent: event.agent,
+          action: "homeassistant_patch_config_batch_safe_digest",
+          resources: [queue_sha256], save: [queue_sha256],
+          metadata: { queue_sha256, queue_path },
+          source: { type: "tool", messageID: event.messageID, id: event.id },
+        });
+      }));
       try {
         const registration = await registerAgentCapabilityContext(ctx, { codeMode: options.codemode ?? false });
         if (registration) registrations.push(registration);

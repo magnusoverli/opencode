@@ -33,7 +33,12 @@ async function fixture(existing = null, state = {}) {
   fixtures.push({ client, root });
   await client.connect(transport);
   return {
+    root,
     target,
+    batch: async args => {
+      const result = await client.callTool({ name: "patch_config_batch_safe", arguments: args });
+      return JSON.parse(result.content[0].text);
+    },
     patch: async (args) => {
       const result = await client.callTool({ name: "patch_config_safe", arguments: { file_path: "packages/synthetic.yaml", ...args } }, undefined, { timeout: 10000 });
       return result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
@@ -57,6 +62,20 @@ describe("safe-write MCP integration (synthetic filesystem and HA)", () => {
     edits: patchEdits, dry_run: false,
     expected_revision: sha256(packageYaml), expected_candidate: sha256(patchedYaml),
   };
+
+  it("runs the unchanged guarded patch handler from the MCP batch and validates exactly once", async () => {
+    const f = await fixture(packageYaml);
+    await mkdir(join(f.root, "config/backups"));
+    const { dry_run, ...intent } = patchApply;
+    const queue = JSON.stringify([{ file_path: "packages/synthetic.yaml", ...intent }]);
+    await writeFile(join(f.root, "config/backups/queue.json"), queue);
+    const args = { queue_sha256: sha256(queue) };
+    expect((await f.batch({ ...args, action: "run", queue_path: "backups/queue.json" })).status).toBe("started");
+    await expect.poll(async () => (await f.batch({ ...args, action: "status" })).status).toBe("complete");
+    expect(await readFile(f.target, "utf8")).toBe(patchedYaml);
+    expect((await f.trace()).filter(event => event.operation === "check_config")).toHaveLength(1);
+    expect((await f.trace()).some(event => event.operation === "open_write" && event.path.endsWith(".bak"))).toBe(true);
+  });
 
   it("previews and applies an exact hash-guarded patch with a verified backup", async () => {
     const f = await fixture(packageYaml);

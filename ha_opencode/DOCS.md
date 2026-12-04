@@ -10,6 +10,49 @@ update the existing **OpenCode** add-on in place. The upgrade from 3.5.3
 validates a copy of your history before switching to OpenCode **2.4.1**.
 For rollback, restore the pre-upgrade backup. Stable and beta keep separate data.
 
+## Guarded YAML batch deployment
+
+`patch_config_batch_safe` is a direct, permission-checked tool for the
+Configuration and Full profiles. It is not available to the read-only agent or
+through Code Mode. Use it only for directly managed YAML. Keep editor-managed
+automations, scripts, scenes and storage dashboards on their supported editor
+workflows.
+
+1. Review individual `patch_config_safe` previews. Store their approved
+   `file_path`, `edits`, `expected_revision` and `expected_candidate` fields in
+   an ordered JSON array under `/homeassistant/backups/`. An optional `route`
+   field is informational. Use unique relative YAML paths (no hidden, secret
+   or internal paths). The queue is limited to 128 entries and 1 MiB. Keep
+   the queue private; do not publish its edits or checkpoints.
+2. Compute SHA-256 over the exact file bytes. Call `patch_config_batch_safe`
+   with `action: "run"`, `queue_path` relative to `/homeassistant`, and
+   `queue_sha256`. Review the digest in the native OpenCode permission prompt
+   and approve that digest. A saved approval is scoped to that digest only.
+3. The sidecar returns after accepting the job and holds an exclusive batch
+   lock while it works. No model is called between entries. Check progress
+   using `action: "status"` and the same `queue_sha256`. The sidecar stores its
+   private receipt under `/homeassistant/.opencode-config-batches/`. A completed
+   receipt proves guarded file writes or recovery verification, not dashboard
+   rendering or runtime activation. No Core restart or reload is performed.
+4. Resume by submitting the same queue and digest. The batch verifies and skips
+   checkpointed files. A matching candidate without a checkpoint must have an
+   intact saved journal and matching backup from the guarded writer, and must
+   pass current HA configuration validation. A retained writer lock, drift, or
+   missing recovery evidence stops the batch. Do not remove a retained writer
+   lock without inspecting its transaction journal and recovery copy. Do not
+   rewrite the queue or retry against new hashes without a fresh review.
+
+**Installation and rollback:** This tool is shipped in the managed add-on image;
+there is no supported hot patch for an installed sidecar. Install only a
+Supervisor release that lists the feature. From outside OpenCode, create a
+Home Assistant backup that includes the OpenCode add-on, open its Supervisor
+app page, and install the published update. After startup, verify tool discovery
+in the intended profile before submitting a queue. To revert the add-on,
+restore its pre-upgrade backup through Supervisor. Leave the Home Assistant
+configuration and deployment receipts intact when reverting just the add-on.
+Reverting committed YAML changes is a separate operation: preview and approve
+inverse patches against the current file hashes using the verified recovery copies.
+
 OpenChamber is now **2.8.0** and HAB is **1.10.0**. Existing LAN configurations
 need no changes; [multiple reverse-proxy addresses](#multiple-reverse-proxy-addresses)
 are optional.
