@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix two causes of `OpenCode Assist is unavailable` with AI tools selected: long exposed script names and large Device control prompts ([#258](https://github.com/magnusoverli/opencode/issues/258)). Companion **0.1.0b9** reports validation errors without logging conversation content. Restart Home Assistant Core after the companion updates. The 128-tool and 512 KiB request limits still apply.
+
 ## 3.6.0b2
 
 - Remove the Bashio and s6-overlay startup deprecation warnings. The same 14 services are registered in the current s6 user bundle.

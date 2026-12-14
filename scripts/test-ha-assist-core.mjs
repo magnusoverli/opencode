@@ -41,6 +41,7 @@ try {
   // Host networking reaches only this fixture's loopback listener. No real HA
   // config, secrets or provider credentials are mounted into the test container.
   const versions = ["2026.10.0b0", "2026.11.3"];
+  if (channel === "beta") versions.push("2026.12.2");
   for (const version of versions) {
     console.log(`Testing ${channel} companion against HA ${version}`);
     const child = spawn("docker", ["run", "--rm", "--network", "host", "--entrypoint", "python",

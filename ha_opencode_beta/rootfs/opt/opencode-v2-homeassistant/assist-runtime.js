@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MAX_REQUEST_BYTES, validToolName } from "./assist-rpc.js";
 
 // Private plugin adapter. Only an authenticated, scoped facade may expose it to
 // HA. HA executes its own tools using the original LLMContext; this runtime has
@@ -87,7 +88,7 @@ export async function createAssistRuntime(ctx) {
   return {
     async prepare(input) {
       if (!eventStreamHealthy) throw new Error("Assist event stream unavailable");
-      if (input.tools.some(({ name }) => !/^[A-Za-z0-9_-]{1,64}$/.test(name))) throw new Error("Invalid HA tool name");
+      if (input.tools.some(({ name }) => !validToolName(name))) throw new Error("Invalid HA tool name");
       if (new Set(input.tools.map(({ name }) => name)).size !== input.tools.length) throw new Error("Duplicate HA tool name");
       for (const message of input.messages) {
         if (!["user", "assistant", "tool"].includes(message.role) || !Array.isArray(message.content)) throw new Error("Invalid HA history");
@@ -95,7 +96,7 @@ export async function createAssistRuntime(ctx) {
           if (!["text", "tool-call", "tool-result"].includes(part.type)) throw new Error("Unsupported HA content");
           if (part.type === "text" && typeof part.text !== "string") throw new Error("Invalid HA text");
           if (part.type !== "text") {
-            if (typeof part.id !== "string" || part.id.length > 128 || typeof part.name !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(part.name)) throw new Error("Invalid HA tool history");
+            if (typeof part.id !== "string" || part.id.length > 128 || !validToolName(part.name)) throw new Error("Invalid HA tool history");
             if (part.type === "tool-call" && (message.role !== "assistant" || !part.input || typeof part.input !== "object" || Array.isArray(part.input))) throw new Error("Invalid HA tool call");
             if (part.type === "tool-result" && (message.role !== "tool" || !["text", "json", "error"].includes(part.result?.type) || Object.keys(part.result).some((key) => !["type", "value"].includes(key)))) throw new Error("Invalid HA tool result");
           }
@@ -103,19 +104,25 @@ export async function createAssistRuntime(ctx) {
         }
       }
       if (requests.size >= 8 || sessions.has(input.sessionID)) throw new Error("Assist request limit reached");
-      if (Buffer.byteLength(JSON.stringify(input)) > 524288) throw new Error("Assist request is too large");
+      if (Buffer.byteLength(JSON.stringify(input)) > MAX_REQUEST_BYTES) throw new Error("Assist request is too large");
       const id = randomUUID();
       const request = { id, ...input, events: [], eventBytes: 0, pending: new Map(), names: new Set(), closed: false, calls: 0 };
-      const names = new Map(input.tools.map((tool, index) => [tool.name, `ha_${id.replaceAll("-", "")}_${index}`]));
+      const names = new Map();
+      function alias(name) {
+        if (!names.has(name)) names.set(name, `ha_${id.replaceAll("-", "")}_${names.size}`);
+        return names.get(name);
+      }
+      // Historical calls may refer to tools no longer selected. Give them
+      // consistent short aliases, but only register tools from input.tools.
       request.messages = input.messages.map((message) => ({ role: message.role, content: message.content.map((part) => (
-        part.type === "text" ? { type: "text", text: part.text } : { ...part, name: names.get(part.name) ?? part.name }
+        part.type === "text" ? { type: "text", text: part.text } : { ...part, name: alias(part.name) }
       )) }));
       requests.set(id, request);
       sessions.set(input.sessionID, request);
       try {
         request.registration = await ctx.tool.transform((editor) => {
           input.tools.forEach((tool) => {
-            const name = names.get(tool.name);
+            const name = alias(tool.name);
             request.names.add(name);
             editor.add({ name, description: `${tool.name}: ${tool.description}`, input: tool.parameters, options: { codemode: false },
               execute: async (args, context) => {

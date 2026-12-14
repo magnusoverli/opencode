@@ -1,7 +1,7 @@
 # OpenCode Assist companion (experimental)
 
-Targets **Home Assistant 2026.10–2026.11 with Supervisor**, with automated contracts
-against **2026.10.0b0** and **2026.11.1**. Companion **0.1.0b8** uses HA's **AI tools**
+Targets **Home Assistant 2026.10–2026.12 with Supervisor**, with automated contracts
+against **2026.10.0b0**, **2026.11.3** and **2026.12.2**. Companion **0.1.0b9** uses HA's **AI tools**
 wording and explains the broader administrator API. It ships the add-on's icon/logo
 through HA's local `brand/` support and limits each app connection to one
 conversation agent and one AI data task.
@@ -106,6 +106,11 @@ directly selected AI tools.
 Requests are bounded to two minutes, eight concurrent generations, 128 selected
 tools, 32 tool calls, 256 history messages and a 512 KiB request body. Oversized
 history fails explicitly instead of being silently compacted outside HA.
+Device control adds exposed entities to the system prompt and can add one tool
+per exposed script. If the Core log reports `too_many_tools`, select fewer APIs
+or expose fewer scripts. For `request_too_large`, start a new conversation or
+reduce the exposed inventory. Tool names can be up to 512 ASCII letters, digits,
+underscores or hyphens; the app uses short aliases for model calls.
 
 Diagnostics contain protocol/capability flags and selected-API counts only.
 Full supervised HA installation, pairing/setup and voice-pipeline acceptance

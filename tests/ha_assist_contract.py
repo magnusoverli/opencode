@@ -326,9 +326,16 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
             self.entry.runtime_data.client = client
             entity = self.entity()
             log, calls = self.log(tools=True)
+            if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12):
+                # HA 2026.12 Device control prefixes exposed script IDs. The
+                # provider sees a short alias; HA must get the exact name back.
+                log.llm_api.tools[0].name = "script__evening_lighting_sequence_for_the_living_room_and_downstairs_hallway"
             await asyncio.wait_for(entity.async_run_chat(log), 20)
             self.assertEqual(len(calls), 1)
             self.assertIn("from HA", log.content[-1].content)
+            _, messages = history_payload(log)
+            tool_result = next(message for message in messages if message["role"] == "tool")
+            self.assertEqual(tool_result["content"][0]["name"], log.llm_api.tools[0].name)
             log.content.append(conversation.UserContent("Follow up"))
             await asyncio.wait_for(entity.async_run_chat(log), 20)
             self.assertEqual(len(calls), 1)

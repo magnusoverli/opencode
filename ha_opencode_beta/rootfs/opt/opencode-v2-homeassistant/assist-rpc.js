@@ -1,17 +1,30 @@
 import { Rpc } from "@opencode/plugin/rpc";
 
+export const MAX_REQUEST_BYTES = 524288;
+export const MAX_TOOLS = 128;
+export const MAX_MESSAGES = 256;
+export const MAX_DESCRIPTION = 131072;
+// HA prefixes entity-derived names with an integration and sometimes an API
+// namespace. Only our short request-scoped aliases reach provider tool fields.
+const maxToolName = 512;
+export const validToolName = name => typeof name === "string" && name.length <= maxToolName && /^[A-Za-z0-9_-]+$/.test(name);
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", properties, required, additionalProperties: false });
 const id = { type: "string", minLength: 1, maxLength: 128 };
-const text = { type: "string", maxLength: 131072 };
-const tool = object({ name: { type: "string", minLength: 1, maxLength: 64 }, description: text, parameters: { type: "object" } });
+const tool = object({
+  name: { type: "string", minLength: 1, maxLength: maxToolName },
+  description: { type: "string", maxLength: MAX_DESCRIPTION },
+  parameters: { type: "object" },
+});
 export const AssistRpc = Rpc.define({
   id: "homeassistant.assist",
   events: {},
   methods: {
     prepare: {
-      input: object({ sessionID: id, system: text,
-        messages: { type: "array", minItems: 1, maxItems: 256, items: { type: "object" } },
-        tools: { type: "array", maxItems: 128, items: tool } }),
+      // Device control includes the exposed-entity inventory in the system
+      // prompt. Bound it by the whole request rather than one description.
+      input: object({ sessionID: id, system: { type: "string", maxLength: MAX_REQUEST_BYTES },
+        messages: { type: "array", minItems: 1, maxItems: MAX_MESSAGES, items: { type: "object" } },
+        tools: { type: "array", maxItems: MAX_TOOLS, items: tool } }),
       output: object({ requestID: id, permissions: { type: "array", items: { type: "object" } } }),
     },
     poll: { input: object({ requestID: id }), output: object({ events: { type: "array", items: { type: "object" } } }) },

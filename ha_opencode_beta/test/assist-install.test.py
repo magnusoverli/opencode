@@ -28,6 +28,7 @@ class CompanionTests(unittest.IsolatedAsyncioTestCase):
             spec.loader.exec_module(client)
         for chunks, code in [
             ([b'{"error":"model_', b'catalog_not_ready"}', b""], "model_catalog_not_ready"),
+            ([b'{"error":"too_many_tools","detail":"private details"}', b""], "too_many_tools"),
             ([b'{"error":"private details"}', b""], "unclassified"),
             ([b"x" * 4097], "unclassified"),
         ]:
