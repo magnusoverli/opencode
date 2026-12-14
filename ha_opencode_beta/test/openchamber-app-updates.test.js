@@ -139,6 +139,6 @@ test("Docker applies the notice source patch before building the frontend", () =
     "Refresh the independent notice fixture when changing the preview pin");
   const patch = dockerfile.indexOf("RUN node /tmp/patch-app-updates.cjs /opt/openchamber-preview");
   assert.ok(patch > dockerfile.indexOf('git checkout --detach FETCH_HEAD'));
-  assert.ok(patch < dockerfile.indexOf("bun run --cwd packages/web build"));
+  assert.ok(patch < dockerfile.indexOf("bun run vite build"));
   assert.match(dockerfile, /COPY rootfs\/opt\/openchamber\/patch-app-updates.cjs \/tmp\/patch-app-updates.cjs/);
 });

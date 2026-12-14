@@ -96,7 +96,7 @@ for (const [file, stableHash, betaHash] of [
 // Runtime pins, OpenChamber build/qualification stages and the pacote adapter.
 pinnedDeltas.set("Dockerfile", [
   "3b93309f21710733669d5d6b115d57ed0795c89c777f47f9e9841b75d131e6f6",
-  "3066d59affebbdf5713f4f57c86ea1c9efb722d3d051c4b13acca8d9a842873b",
+  "fa5f9f2bffcf341c12769a4eef2efc235bb67816d5d742260ac48be2a37eefe3",
 ]);
 const reviewed = new Map([
   [".dockerignore", source => source.replace("!test/openchamber-workspace-gate.test.tsx",
