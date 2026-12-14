@@ -15,7 +15,7 @@ HTTPS without a reverse proxy. LAN access is off by default.
 
 Beta **3.5.4b2** fixes a V1 history migration that could stop with `message_projection_mismatch (fields: data.text)` when OpenCode generated a notice about a legacy `todowrite` call ([#230](https://github.com/magnusoverli/opencode/issues/230)). Keep the original history intact; the corrected validator checks it on startup.
 
-This beta pins OpenCode `2.4.1`, OpenChamber `2.8.0`, and HAB `1.10.0`, retaining
+This beta pins OpenCode `2.4.1`, OpenChamber `2.8.0`, and HAB `1.12.0`, retaining
 stable's desktop/mobile workspace recovery and live PPQ
 private-model discovery. It now includes stable 3.5.0's Zigporter compatibility,
 HAB registry-cache and project-upgrade fixes. Beta keeps its own app identity and persistent storage; installing
@@ -1045,14 +1045,28 @@ file before a whole-config dashboard write; never reconstruct from the preview.
 Files older than 24 hours are pruned on subsequent exports, and container restart
 clears them.
 
-The beta bundles **hab 1.7.1**, pinned to source
-`41edb473ebf2eab1502c3f3075a3b0c91ec0eff7`. Its `hab_run` tool accepts literal
+The beta bundles **HAB 1.12.0**, pinned to source
+`02deba5ee35c006c32ce0e882f4a08f316f9eabb`. Its `hab_run` tool accepts literal
 `args` arrays as well as legacy `command` strings. It returns compact command
 schemas and guide indexes on demand, defaults to JSON and preserves large
 results up to a 16 MiB process-output bound. The default deadline is 60 seconds
 (configurable to 120); a timeout or output-limit failure does not prove a
 mutation failed to apply. Use read-back verification before retrying. Dedicated
 ESPHome tools handle long-running firmware work.
+
+With the Full profile, try asking:
+
+| Request | What the agent checks |
+| --- | --- |
+| “Why is this sensor missing?” | Registry data even without live state, including who disabled it. |
+| “What would removing this integration affect?” | A live deletion preview covering entities, devices and dependent integrations. An undetermined impact is reported as unknown. |
+| “Preview making this switch use its device's name and area.” | Main-entity metadata on Core 2026.11+. Automatic ID changes are separate from display names and do not rewrite references. Core 2026.12+ can preview both changes together. |
+| “Check this app's API status through ingress.” | The app's documented HTTP or bounded WebSocket API, using its installed slug. |
+| “Diagnose kitchen.yaml on the dev ESPHome Builder.” | Explicit app selection and Device Builder DNS, mDNS and ping results. |
+
+Live app ingress and HAB ESPHome commands need the long-lived access token in
+the add-on settings. Standalone HAB named logins are not used by the gateway.
+Device Builder jobs can outlive CLI timeouts. Check job status before resubmitting.
 
 Large artifacts retain the CLI envelope; extract the successful result's `data`
 for a dashboard save. A CLI `--plan` can be a static preview, so inspect current
@@ -1610,7 +1624,7 @@ inventory is full.
 ### Read-only HAB and Supervisor app operations
 
 The full profile offers `hab_run_read_only` separately from `hab_run`. Its
-reviewed HAB 1.8.0 commands are `dashboard list`, `dashboard get <url_path>`,
+reviewed commands are `dashboard list`, `dashboard get <url_path>`,
 `helper list [type]` and `helper types`. List flags are limited to `--brief`,
 `--count` and `--limit 1..5000`. Pass literal `args`; unreviewed commands, aliases,
 global overrides, exports and writes are denied before execution. A command's

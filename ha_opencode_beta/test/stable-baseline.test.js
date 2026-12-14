@@ -11,13 +11,29 @@ const repo = resolve(__dirname, "../..");
 const beta = file => readFileSync(join(repo, "ha_opencode_beta", file), "utf8").replace(/\r\n/g, "\n");
 const stable = file => readFileSync(join(repo, "ha_opencode", file), "utf8").replace(/\r\n/g, "\n");
 const patternChannel = source => source.replace("/main/ha_opencode/rootfs/", "/main/ha_opencode_beta/rootfs/");
-// Reviewed #45 reporting delta. Pin both sides until the next stable promotion.
+// Pin both sides of reviewed changes until the next stable promotion.
 const pinnedDeltas = new Map(Object.entries({
+  // #45 reporting
   "ha-native-mcp-proxy.js": ["5ba01a5c0c78c7b9c5a05bfca15698ecc57ca3b126bd0d6d505151ded3d18f51", "5dee586d95a3b31c187c054cdb0c261b2ade4f9da56c9dd0eb625bdd20ef6db9"],
   "lib/agent-capabilities.js": ["d6953e68b0aa457924e3351b21fea519422c073386937103e6531ab6a9b8ae83", "e88697a86dc443c52eb630dc1751ebdd0ba6b310f42a8d0522a2f24618aec41f"],
   "lib/ha-native-mcp.js": ["fd1b402f2901bf4c102eda05e051cf5d5b13cfeac9dcc79592551209f5a8d959", "dc3dfec45a39d183f56b30d463d158de186cf59eb3ebd2f08285a2f200e2bb59"],
   "test/agent-capabilities.test.js": ["c2112f42136a9aa9026cc22ab777298cb131692fec4469d1fe871022b58cb0f4", "3899c24a9d11368140c5217f5158e42841be828611b22492287ad4701481006b"],
+  // HAB 1.12.0: ingress routing, command discovery and task-specific guidance.
+  "AGENTS.md": ["c3aeaee03a6dac34ed59dae49cf11b1e2200e44a61db9ee34a166cecbf87d5c9", "94ff6a1785653175ce1d7de89e70ddd6766841353fa3da40755e94aef97b8912"],
+  "INSTRUCTIONS.md": ["c43b6161c8df76b4f28fca010974df5b1defc4ebe6a1d6b2aece6de2d7c807b8", "a47eff1f6e3fbaa179e9a492509fbf51b06ca8b49cdd69d263e898c5353aefa6"],
+  "MCP_PROFILE_FULL.md": ["d97ec98532e372fcad88e14afb3d9a655c4affff0afd9752d3de2f7f7d41f348", "0ce75f6aa14994d51761deaeedc3a0b8f3e2f56041af4214c691401f0854b103"],
+  "index.js": ["3d61bfbae65273276165911dbe26b9f9711a31e3f9cbbc08201b966b9f700521", "2011909c1544c49a58e6540768166863c880b12a3bc121b8cb8ba1e1bf10da6b"],
+  "lib/hab-cli.js": ["98a88f4968704ddd11b4ecf916c810c46d8c068f8bb22c2e4044bfdd767ab64a", "17db40bd1173ba31600d17dc0b604c8ad52da51f8d36265f2ec7f6d835341d2c"],
+  "test/hab-cli.test.js": ["75f8b3cd873b44838997eed34b5af2536cef2d318203f6a853a7e15a200bf886", "e3472d59bb69b91f03392a48ab3889aa43298e16e4c20b158599ee6028c70776"],
+  "skills/home-assistant-configuration/SKILL.md": ["90b5d80f2f036d111edb504ab6cbd85c4be6563d0cffb70a2eb2b0d935e17072", "2751d7aa20e8e6477d34a17aa84413169fdc33afb178c902e551e2f228839a01"],
+  "skills/home-assistant-development/SKILL.md": ["0c5e2d6a5c588cc3e3f90ed79feed4aeecb7e978f52887b6f5842f875f8731ba", "4816c2d40d9757163abf41370e133ec589ebaad89e6bc4f125042c858fa673f2"],
+  "skills/home-assistant-troubleshooting/SKILL.md": ["e3d84a0858f36e5b4317c56a733ed87b3f646d354ddb4a5a5a411f2eba4ccbfd", "36fa3f1664c0fa0d76dbb9f2bc7756a1af9fb8ea46676b4bab1910c9539569b3"],
+  "skills/home-assistant-zigbee-esphome/SKILL.md": ["bf157b774ba9459677cbb8ec3671db76d5df0a02ccbd770cab7fe7bfb26fb225", "3db89ae69f0e1be763fa0ef3e541d0083465a9f7884a1a2e4f7910e11150f261"],
 }).map(([file, hashes]) => [`rootfs/opt/ha-mcp-server/${file}`, hashes]));
+pinnedDeltas.set("test/hab-cli-fixture.mjs", [
+  "cb036c26bbfa93d9a1d3af5eea0bea29d067a024300c8906eb4481d28d3075d4",
+  "2a7efa10a2dd3d2575b820336d35f6430bc7fa041c03ae95efd2f1aaecf02414",
+]);
 // #207: keep uv's interpreter and executable links outside protected state.
 pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/secure-launcher.c", [
   "1a2f6719a9f9bdaa7edc942f6011a9744a67fa7165e2252137e17436208f9aaf",
@@ -73,7 +89,9 @@ const reviewed = new Map([
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")
     .replace("OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode}", "OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode_beta}")],
   ["rootfs/opt/ha-lsp-server/server.js", patternChannel],
-  ["rootfs/opt/ha-mcp-server/index.js", patternChannel],
+  ["Dockerfile", source => source
+    .replace("ARG HAB_VERSION=1.10.0", "ARG HAB_VERSION=1.12.0")
+    .replace("ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2", "ARG HAB_REVISION=02deba5ee35c006c32ce0e882f4a08f316f9eabb")],
   ["rootfs/opt/opencode-assist/install.py", source => source.replace('OWNER = "ha_opencode"', 'OWNER = "ha_opencode_beta"')],
   ["rootfs/opt/opencode-v2-homeassistant/mcp-startup.js", source => source
     .replace('state.channel !== "stable"', 'state.channel !== "beta"')
@@ -82,7 +100,7 @@ const reviewed = new Map([
 
 test("beta carries every shared stable runtime/build file except reviewed divergences", () => {
   const files = execFileSync("git", ["ls-files", "-z", "--",
-    "ha_opencode/rootfs", "ha_opencode/compat", "ha_opencode/Dockerfile", "ha_opencode/.dockerignore",
+    "ha_opencode/rootfs", "ha_opencode/compat", "ha_opencode/Dockerfile", "ha_opencode/.dockerignore", "ha_opencode/test/hab-cli-fixture.mjs",
   ], { cwd: repo, encoding: "utf8" }).split("\0").filter(Boolean);
   assert.ok(files.length > 100, "the baseline inventory must not silently be empty");
   for (const file of files) {
@@ -110,10 +128,17 @@ test("beta preserves stable project-upgrade repair and HAB cache integration", (
   const migration = "rootfs/usr/local/bin/opencode-v2-migrate.py";
   assert.equal(beta(migration), stable(migration));
   const server = "rootfs/opt/ha-mcp-server/index.js";
-  const normalized = patternChannel(stable(server));
-  assert.equal(beta(server), normalized);
-  for (const file of ["test/fixtures/opencode-v2-project-upgrade.py", "test/hab-cli-fixture.mjs"]) {
-    assert.equal(beta(file), stable(file), `${file} must retain the stable behavioral coverage`);
+  const fixture = "test/fixtures/opencode-v2-project-upgrade.py";
+  assert.equal(beta(fixture), stable(fixture));
+  const cacheHook = /await withHabRegistryInvalidation\(request,[\s\S]+?runCancellableExecFile\("\/usr\/local\/bin\/hab"/;
+  assert.match(beta(server), cacheHook);
+  assert.equal(beta(server).match(cacheHook)[0], stable(server).match(cacheHook)[0]);
+});
+
+test("beta HAB build overrides match the reviewed image pins", () => {
+  for (const key of ["HAB_VERSION", "HAB_REVISION"]) {
+    const pin = beta("Dockerfile").match(new RegExp(`^ARG ${key}=(\\S+)$`, "m"))[1];
+    assert.ok(beta("build.yaml").includes(`  ${key}: "${pin}"`), `${key} override differs from Dockerfile`);
   }
 });
 

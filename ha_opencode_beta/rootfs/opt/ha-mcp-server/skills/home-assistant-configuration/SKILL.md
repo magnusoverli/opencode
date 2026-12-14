@@ -42,6 +42,12 @@ Frequently-changed areas worth double-checking:
 
 ## Choose the editing route by resource ownership
 
+- **UI-managed integration removal:** use advertised `hab_run` with
+  `integration get <entry_id>` and `integration delete <entry_id> --plan`.
+  Require `impact.status: determined` even when the command succeeds. Review
+  owned entities, exclusively owned devices and loaded dependents that would
+  break if this is the last enabled entry. Stop on `not_determined`. Obtain
+  approval for the exact impact, then verify entry removal and dependent health.
 - **Editor-managed automations, scripts and scenes:** use their supported editor
   API through advertised `hab_run` commands. Preserve the complete individual
   resource, not a fragment. No separate whole-file `write_config_safe` replacement

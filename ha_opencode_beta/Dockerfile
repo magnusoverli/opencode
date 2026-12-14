@@ -91,8 +91,8 @@ RUN --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openc
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie AS hab-builder
 
 ARG BUILD_ARCH
-ARG HAB_VERSION=1.10.0
-ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2
+ARG HAB_VERSION=1.12.0
+ARG HAB_REVISION=02deba5ee35c006c32ce0e882f4a08f316f9eabb
 RUN git clone --depth 1 --branch "${HAB_VERSION}" https://github.com/balloob/home-assistant-build-cli.git /src \
     && test "$(git -C /src rev-parse HEAD)" = "${HAB_REVISION}"
 WORKDIR /src

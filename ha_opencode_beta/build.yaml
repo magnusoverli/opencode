@@ -17,8 +17,8 @@ args:
   TSX_VERSION: "4.23.15"
   TTYD_VERSION: "1.7.7"
   YQ_VERSION: "v4.54.3"
-  HAB_VERSION: "1.10.0"
-  HAB_REVISION: "7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2"
+  HAB_VERSION: "1.12.0"
+  HAB_REVISION: "02deba5ee35c006c32ce0e882f4a08f316f9eabb"
   ZIGPORTER_VERSION: "1.4.2"
 labels:
   org.opencontainers.image.title: "OpenCode Beta"

@@ -1,5 +1,11 @@
 # Beta 3.5.5b2: backup and restore
 
+Pending for the next beta: HAB 1.12.0, including app ingress, explicit ESPHome
+Builder selection, disabled-entity discovery, main entities, automatic IDs and
+integration deletion impact. The image runs both HAB contracts offline; before
+promotion check ingress on HAOS with the configured access token and verify
+Core 2026.11 separate vs 2026.12 combined automatic-ID previews.
+
 The 3.5.5 beta series starts at the published [stable 3.5.4 release](https://github.com/magnusoverli/opencode/releases/tag/v3.5.4).
 `3.5.5b0` carries the same runtime, including HTTPS aliases, the V1 migration
 fix, OpenCode 2.4.1, OpenChamber 2.8.0 and HAB 1.10.0.
