@@ -3,25 +3,30 @@ name: Beta Image Checks
 
 on:
   pull_request:
-    paths:
+    paths: &image-inputs
       - ".github/workflows/beta-image-checks.yaml"
+      - "ha_opencode_beta/ci/**"
       - "ha_opencode_beta/Dockerfile"
       - "ha_opencode_beta/.dockerignore"
       - "ha_opencode_beta/build.yaml"
       - "ha_opencode_beta/compat/**"
-      - "ha_opencode_beta/test/fixtures/opencode-v2-project-upgrade.py"
+      - "ha_opencode_beta/test/fixtures/opencode-v2-*.py"
       - "ha_opencode_beta/rootfs/**"
       - "ha_opencode_beta/test/v2-boundary-fixture.sh"
       - "ha_opencode_beta/test/v2-cache-startup-fixture.py"
       - "ha_opencode_beta/test/hab-cli-fixture.mjs"
+      - "ha_opencode_beta/test/hab-guidance-contract.mjs"
+      - "ha_opencode_beta/test/ttyd-reconnect-browser.mjs"
+      - "ha_opencode_beta/test/v2-caller-secret-*"
+      - "ha_opencode_beta/test/v2-forward-fixture.py"
+      - "ha_opencode_beta/test/v2-ui-lan-fixture.mjs"
       - "ha_opencode_beta/test/v2-openchamber-browser.mjs"
       - "ha_opencode_beta/test/v2-provider-startup-fixture.mjs"
       - "ha_opencode_beta/test/v2-zigbee-fixture.mjs"
-      - "ha_opencode_beta/test/openchamber-lan-auth.mjs"
-      - "ha_opencode_beta/test/openchamber-managed-backend.mjs"
-      - "ha_opencode_beta/test/openchamber-request-body.mjs"
-      - "ha_opencode_beta/test/openchamber-security.mjs"
-      - "ha_opencode_beta/test/openchamber-relay-host.mjs"
+      - "ha_opencode_beta/test/openchamber-*.mjs"
+      - "ha_opencode_beta/test/openchamber-model-fixture.cjs"
+      - "ha_opencode_beta/test/openchamber-*.ts"
+      - "ha_opencode_beta/test/openchamber-*.tsx"
       - "ha_opencode_beta/test/v2-lan-fixture.mjs"
       - "ha_opencode_beta/test/opencode-v2-assist*.test.js"
       - "ha_opencode_beta/test/opencode-v2-mcp*.test.js"
@@ -31,32 +36,13 @@ on:
   push:
     branches:
       - main
-    paths:
-      - ".github/workflows/beta-image-checks.yaml"
-      - "ha_opencode_beta/Dockerfile"
-      - "ha_opencode_beta/.dockerignore"
-      - "ha_opencode_beta/build.yaml"
-      - "ha_opencode_beta/compat/**"
-      - "ha_opencode_beta/test/fixtures/opencode-v2-project-upgrade.py"
-      - "ha_opencode_beta/rootfs/**"
-      - "ha_opencode_beta/test/v2-boundary-fixture.sh"
-      - "ha_opencode_beta/test/v2-cache-startup-fixture.py"
-      - "ha_opencode_beta/test/hab-cli-fixture.mjs"
-      - "ha_opencode_beta/test/v2-openchamber-browser.mjs"
-      - "ha_opencode_beta/test/v2-provider-startup-fixture.mjs"
-      - "ha_opencode_beta/test/v2-zigbee-fixture.mjs"
-      - "ha_opencode_beta/test/openchamber-lan-auth.mjs"
-      - "ha_opencode_beta/test/openchamber-managed-backend.mjs"
-      - "ha_opencode_beta/test/openchamber-request-body.mjs"
-      - "ha_opencode_beta/test/openchamber-security.mjs"
-      - "ha_opencode_beta/test/openchamber-relay-host.mjs"
-      - "ha_opencode_beta/test/v2-lan-fixture.mjs"
-      - "ha_opencode_beta/test/opencode-v2-assist*.test.js"
-      - "ha_opencode_beta/test/opencode-v2-mcp*.test.js"
-      - "ha_opencode_beta/test/fixtures/mcp-saved-options.json"
-      - "ha_opencode_beta/test/assist-install.test.py"
-      - "ha_opencode_beta/test/helpers/assist-fixture.mjs"
+    paths: *image-inputs
   workflow_dispatch:
+    inputs:
+      write_cache:
+        description: "Also warm this branch's cache for repeated builds (main always writes)"
+        type: boolean
+        default: false
 
 concurrency:
   group: beta-image-checks-${{ github.event.pull_request.number || github.ref }}
@@ -83,10 +69,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v4
+      - id: builder
+        uses: docker/setup-buildx-action@v4
 
-      - name: Build target-native beta image
+      - name: Build and test native beta image (${{ matrix.ha_arch }})
+        id: boundary
         uses: docker/build-push-action@v7
+        env:
+          BUILDKIT_PROGRESS: plain
         with:
           context: ha_opencode_beta
           file: ha_opencode_beta/Dockerfile
@@ -102,7 +92,17 @@ jobs:
           cache-from: |
             type=gha,scope=ha-opencode-beta-check-${{ matrix.ha_arch }}
             type=gha,scope=ha_opencode_beta-${{ matrix.ha_arch }}
-          cache-to: type=gha,mode=max,scope=ha-opencode-beta-check-${{ matrix.ha_arch }}
+          # Branch caches cannot seed main. Only warm them on explicit request.
+          # Limit the optional exporter, never the build or its acceptance tests.
+          cache-to: ${{ (github.ref == 'refs/heads/main' || inputs.write_cache) && format('type=gha,mode=max,scope=ha-opencode-beta-check-{0},timeout=7m,ignore-error=true', matrix.ha_arch) || '' }}
+
+      - name: Report build, test and cache timings
+        if: ${{ !cancelled() && steps.boundary.outcome != 'skipped' }}
+        continue-on-error: true
+        env:
+          BUILDX_BUILDER: ${{ steps.builder.outputs.name }}
+          BUILD_REF: ${{ fromJSON(steps.boundary.outputs.metadata || '{}')['buildx.build.ref'] }}
+        run: node ha_opencode_beta/ci/build-summary.mjs "${{ matrix.platform }}"
 
       - name: Verify real PID-1 quarantine expiry before services
         run: python3 ha_opencode_beta/test/v2-cache-startup-fixture.py "ha-opencode-beta-startup:${{ matrix.ha_arch }}"
