@@ -27,6 +27,11 @@ pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/tui-launcher.c", [
   "2d6a54a85bd26ba5b653f55c3d0d03fcfae378bd7826aa419f5bc2376b18b424",
   "1d2345518733704bfae382aa7c3d79bbcc12952727b8ca8d6e747dd37a675ddf",
 ]);
+// #244: bounded retries and diagnostics for context reads.
+pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/context.js", [
+  "0fcbf4b414de81eaeea3fb75a5d9a733952cb3be066193dd6c848d4d4d69d3c4",
+  "7b6d81f2cb2587e5dd7854d12328dff51786878815f0a39705500691d581b0c0",
+]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")

@@ -447,6 +447,12 @@ Four files decide what OpenCode knows about your installation before you type an
 
 **Your own instructions.** Create `/config/AGENTS.local.md` for standing preferences — "all Zigbee goes through Zigbee2MQTT", "new config goes in `packages/`", "always show me the diff first". A commented example lands at `/config/AGENTS.local.md.example` on first install. Add-on updates never overwrite it, `AGENTS.md` still wins on conflict, and deleting the file turns it off.
 
+The context reader retries short-lived filesystem errors. Missing optional files
+are normal. If an existing `AGENTS.local.md` still cannot be read, the request
+stops with the path and a reason code rather than running without your rules.
+Check that it is a readable regular file, not a link, at most 32 KiB. Unavailable
+generated briefings and decision digests are skipped with a warning.
+
 Older releases maintained additional AGENTS copies. Beta now uses the packaged global source and preserves edited legacy files for review. Custom rules belong in `AGENTS.local.md`; the app never overwrites that file.
 
 **Install briefing** (option, default on). Regenerated at every start: Home Assistant version and installation type, how your configuration is split up (including whether `automations.yaml` is UI-managed), your areas and floors by name, entity counts per domain, integrations and device stacks, and your custom components. It is rebuilt rather than appended to and capped at roughly 500 tokens, so it cannot grow. It is produced by the add-on, not the AI, and never contains `secrets.yaml` values, tokens, or your coordinates.
@@ -1554,9 +1560,10 @@ configuration: do not paste, commit or expose them. They are not the old reusabl
 `<file>.bak` recovery point. Cooperating writers share a filesystem lock across
 validation and recovery. External editors are not covered by an atomic CAS;
 observable conflicts are rejected, including external edits during validation.
-Recovery storage stops accepting writes at 256 entries or 256 MiB rather than
-silently deleting old recovery points. Review and securely archive obsolete
-completed transactions locally before an approved cleanup.
+The writer checks the existing inventory before each write. At 256 entries
+it refuses another transaction. A write starting at 255 can add both a journal
+and a backup, leaving 257. The 256 MiB limit also reserves space for the next
+backup and 16 KiB for its journal. A successful preview does not check capacity.
 
 Read transaction outcomes explicitly: `saved`, `restored`, `conflict`, `busy`,
 `rejected` or `recovery_required`. Only `restored` means the original state was
@@ -1564,6 +1571,33 @@ restored and verified. An interrupted or uncertain transaction retains
 `.opencode-safe-write.lock`; restarting does not clear that safety stop. Stop
 automated writes, preserve the journal/recovery copy and inspect the affected
 file before an approved manual repair. Never delete the lock merely to retry.
+
+#### Archive completed safe writes
+
+If `backup_or_journal_failed` coincides with a full inventory, an administrator
+can make space without discarding history. That error alone does not prove the
+inventory is full.
+
+1. Back up the Home Assistant configuration, including the hidden recovery
+   directory. Stop both OpenCode apps if installed and pause other writers.
+   Use trusted local administrator access to the shared configuration directory
+   (`/homeassistant` inside the app, often `/config` in other tools).
+2. Stop if `.opencode-safe-write.lock` exists. Inspect the recovery directory
+   locally. Expect a private `0700` directory and regular `0600` files owned by
+   the writer, with no links. Each `<id>.json` should be a `ha-safe-write/v1`
+   journal with status `saved` or `restored`. If anything is pending, unknown,
+   unmatched or inconsistent, preserve it and investigate before proceeding.
+3. Keep the most recent recovery point for each file. Select older completed
+   transactions. Match each journal's `backup` to the same ID's `.bak` file
+   and verify its SHA-256 equals `before`. A creation with `before: "missing"`
+   and `backup: null` has only a journal.
+4. Archive selected transactions together in a private location outside the
+   configuration tree. Preserve names and permissions, verify the copies, then
+   remove only the verified originals with approval. Leave the recovery directory
+   itself in place. Leave room for two new entries and the next backup.
+5. Restart, preview again and review the new revisions before approving a write.
+   Check the returned status and validation. If refused again, inspect the cause
+   rather than clearing more history automatically.
 
 ### Read-only HAB and Supervisor app operations
 
