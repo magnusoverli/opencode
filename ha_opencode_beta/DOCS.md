@@ -6,8 +6,10 @@ This is the **beta channel** for the OpenCode add-on. It contains experimental f
 
 If an update backup fails at `finishing_file`, the failure is while Supervisor closes the archive on its destination. Check free space and the **default backup storage** used by Supervisor for updates. If it is a network mount, try a local default with enough free space, keeping backup enabled, and keep a separate off-host copy. Preserving installed models means the archive can still be large. The first update **to** this version uses the previously installed version's backup policy.
 
-Beta **3.5.5b0** starts from [stable **3.5.4**](https://github.com/magnusoverli/opencode/releases/tag/v3.5.4).
-It retains [multiple reverse-proxy addresses](#multiple-reverse-proxy-addresses) for the API and OpenChamber. Updating from **3.5.4b3** requires no configuration changes.
+Beta **3.6.0b0** builds on **3.5.5b2** with HAB 1.12.1, single-save script editing,
+Assist startup checks and ingress session recovery. Existing beta users can update
+in place. It retains [multiple reverse-proxy addresses](#multiple-reverse-proxy-addresses)
+for the API and OpenChamber.
 Beta **3.5.3b1** improved terminal reconnection, OpenChamber asset caching,
 access to migrated conversations, and reporting when pinned decision notes do
 not fit. It retains [direct desktop HTTP](#direct-desktop-http-no-proxy) and

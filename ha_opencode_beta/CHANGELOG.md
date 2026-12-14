@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.6.0b0
+
+The first 3.6 beta builds on 3.5.5b2. Existing beta users can update in place. OpenCode stays at 2.4.1 and OpenChamber at 2.8.0.
+
+- **HAB 1.12.1** saves editor-managed scripts once and leaves the reload to Home Assistant. If you see `Script saved, activation unverified.`, the save succeeded. Check activation before taking further action ([#256](https://github.com/magnusoverli/opencode/issues/256)).
+- Use app ingress and select an ESPHome Builder through HAB with a configured Home Assistant access token. Find disabled entities, preview automatic entity IDs and check what removing an integration would affect.
+- **Assist** waits for the backend to be ready after idle without replaying a request. The optional companion reports more detail when a request fails. Thanks to @Jeffakamax for the readiness work ([#250](https://github.com/magnusoverli/opencode/issues/250)).
+- OpenChamber now distinguishes an expired Home Assistant ingress session from a direct login and offers a way back into Home Assistant ([#249](https://github.com/magnusoverli/opencode/issues/249)).
+- Retry temporary context read failures. Missing generated context produces a warning; existing standing instructions that remain unreadable stop the request with a diagnostic ([#244](https://github.com/magnusoverli/opencode/issues/244)).
+- Inspect an app's declared port mappings and host networking with `supervisor_app_inspect`. These settings can help investigate conflicts but do not identify live listeners ([#242](https://github.com/magnusoverli/opencode/issues/242)).
+- Keep new `uv` Python installations and executable links outside protected OpenCode state. See the recovery instructions in the documentation if existing links already block startup ([#207](https://github.com/magnusoverli/opencode/issues/207)).
+- Refresh production dependencies and document safe-write archive recovery, remote Ollama setup, project continuity and managed MCP servers.
+
 ## 3.5.5b2
 
 - Keep the CLI usable after restoring a new backup. Supervisor 2026.11.0 restores the CLI's generated log directory as root-owned; OpenCode Beta now leaves that directory out so the CLI recreates it under its own account. Client preferences, sessions and installed speech models remain in the backup ([#236](https://github.com/magnusoverli/opencode/issues/236)).
