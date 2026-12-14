@@ -12,9 +12,18 @@ const sources = {
       .map((value) => (isString(value) ? value.trim() : ''))
       .find((value) => value.length > 0) || '';`,
   "server/lib/opencode/auth-state-runtime.ts": "assignInjectedEnv(process.env, { OPENCODE_SERVER_PASSWORD: normalized });",
-  "server/lib/opencode/shared-service.ts": "isEnabled: async () => isSharedOpenCodeServiceEnabled(await Promise.resolve(readSettings()).catch(() => null)),\nconnect: async ({ replaceOutdated = true } = {}) => {",
+  "server/lib/opencode/shared-service.ts": `isEnabled: async () => isSharedOpenCodeServiceEnabled(await Promise.resolve(readSettings()).catch(() => null)),
+  connect: async ({ replaceOutdated = true } = {}) => connectSharedOpenCodeService({
+    replaceOutdated,
+    binary: await Promise.resolve(resolveBinary()).catch(() => null),
+    env: buildEnv(),
+    discoverService,
+    ensureService,
+    resolveLaunch,
+    readCliVersion,
+  }),`,
   "server/lib/opencode/lifecycle.ts": "const startOpenCode = async () => {\n};",
-  "server/lib/opencode/proxy.ts": "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0) return null;\nproxyReq.removeHeader('transfer-encoding');\nproxyReq.setHeader('content-length', String(body.length));",
+  "server/lib/opencode/proxy.ts": "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0 && !consumedBodies.has(req)) return null;\nproxyReq.removeHeader('transfer-encoding');\nproxyReq.setHeader('content-length', String(body.length));",
   "server/runtime.ts": "const REMOTE_CLIENTS_FILE_PATH = path.join(OPENCHAMBER_DATA_DIR, 'remote-clients.json');\nconst CLIENT_PAIRING_SESSIONS_FILE_PATH = path.join(OPENCHAMBER_DATA_DIR, 'client-pairing-sessions.json');",
   "server/lib/ui-auth/ui-auth.ts": "const JWT_SECRET_FILE = path.join(OPENCHAMBER_DATA_DIR, 'jwt-secret');",
 };
@@ -37,6 +46,7 @@ test("patches the injected-env setter without duplicating upstream proxy framing
   assert.doesNotMatch(read(root, "server/lib/opencode/auth-state-runtime.ts"), /assignInjectedEnv/);
   assert.match(read(root, "server/lib/opencode/hmr-state-runtime.ts"), /ha\.openchamber\.credential/);
   assert.match(read(root, "server/lib/opencode/lifecycle.ts"), /throw new Error\('OpenCode is managed by Home Assistant/);
+  assert.doesNotMatch(read(root, "server/lib/opencode/shared-service.ts"), /connectSharedOpenCodeService/);
   const proxy = read(root, "server/lib/opencode/proxy.ts");
   assert.match(proxy, /!req\.headers\?\.\['transfer-encoding'\]/);
   assert.equal(proxy.split("proxyReq.removeHeader('transfer-encoding');").length, 2);

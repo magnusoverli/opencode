@@ -94,12 +94,11 @@ test("TUF delegated paths retain their per-segment matching boundary", () => {
   assert.equal(role.isDelegatedPath("packages/nested/example.tgz"), false);
 });
 
-test("rimraf glob expansion deletes only selected fixture files", async t => {
+test("runtime glob expansion selects only matching fixture files", async t => {
   const path = await fixture(t);
   for (const file of ["remove-a.tmp", "remove-b.tmp", "keep.txt"]) await writeFile(join(path, file), "fixture");
-  const { rimraf } = require("rimraf");
-  assert.equal(await rimraf(join(path, "remove-*.tmp"), { glob: true }), true);
-  assert.deepEqual(fs.readdirSync(path), ["keep.txt"]);
+  const { glob } = require("glob");
+  assert.deepEqual((await glob("remove-*.tmp", { cwd: path })).sort(), ["remove-a.tmp", "remove-b.tmp"]);
 });
 
 test("glob cancellation stops recursive reads after the first aborted directory read", async t => {

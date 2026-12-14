@@ -15,8 +15,7 @@ function useFileEditorExtensions({ editor,
     const language = staticLanguageExtension ?? dynamicLanguageExtension;
 }, [currentTheme, selectedFile?.path, staticLanguageExtension, dynamicLanguageExtension, wrapLines, isMobile, nudgeEditorSelectionAboveKeyboard, editorFontSize, pinPreviewOnEditExtension, fileEditorKeymap, t, importLinksExtension, codeSelectionComment.extension]);`;
 const backend = `export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
-    const { requireApiAuth } = registerAuthAndAccessRoutes(app, {
-    });
+    const { requireApiAuth, runWithClientManagementAuth } = registerAuthAndAccessRoutes(app, authAndAccessOptions);
     registerTtsRoutes(app, { sayTTSCapability });
 };`;
 async function fixture(t, files = {}) {
@@ -36,7 +35,7 @@ test('source patch installs both editor views through shared extensions and moun
   const server = await readFile(join(root, back), 'utf8');
   assert.match(ui, /if \(canEdit && selectedFile\) extensions.push\(createHaEditorLsp\(selectedFile.path, runtimeFetch\)\)/);
   assert.match(ui, /fileEditorKeymap, t, importLinksExtension, codeSelectionComment.extension, canEdit, scope.runtimeKey\]/);
-  assert.ok(server.indexOf('    const { requireApiAuth } = registerAuthAndAccessRoutes') < server.indexOf('    registerEditorLspRoutes'));
+  assert.ok(server.indexOf('    const { requireApiAuth, runWithClientManagementAuth } = registerAuthAndAccessRoutes') < server.indexOf('    registerEditorLspRoutes'));
   const routes = await readFile(join(root, 'packages/web/server/lib/server-frame/ha-editor-lsp-routes.mjs'), 'utf8');
   assert.match(routes, /loadClient = \(\) => import\("\/opt\/opencode-v2-homeassistant\/lsp-client.js"\)/);
   assert.doesNotMatch(routes, /@opencode\/plugin/);

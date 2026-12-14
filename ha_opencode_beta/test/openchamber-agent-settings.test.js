@@ -14,9 +14,8 @@ const express = require('express');
 const { patchAgentSettings } = createRequire(import.meta.url)('../rootfs/opt/openchamber/patch-agent-settings.cjs');
 const relative = 'packages/web/server/lib/server-frame/bootstrap-runtime.ts';
 const source = `export const createBootstrapRuntime = () => {
-    const { requireApiAuth } = registerAuthAndAccessRoutes(app, {
-      normalizeTunnelSessionTtlMs,
-    });
+    const { requireApiAuth, runWithClientManagementAuth } = registerAuthAndAccessRoutes(app, authAndAccessOptions);
+    app.use('/api', directoryGate);
 
     notificationEmitRoutes.registerApiRoute(requireApiAuth);
 
@@ -24,7 +23,7 @@ const source = `export const createBootstrapRuntime = () => {
 };`;
 
 test('source patch fails closed on missing/duplicate/reordered auth anchors and missing support', async t => {
-  for (const [index, input] of [source, source.replace('normalizeTunnelSessionTtlMs', 'changed'), source + source, source.replace('registerAuthAndAccessRoutes', 'changed')].entries()) {
+  for (const [index, input] of [source, source.replace('directoryGate', 'changed'), source + source, source.replace('registerAuthAndAccessRoutes', 'changed')].entries()) {
     const root = await mkdtemp(join(tmpdir(), 'ha-agent-patch-'));
     t.after(() => rm(root, { recursive: true, force: true }));
     const target = join(root, relative);
@@ -34,7 +33,7 @@ test('source patch fails closed on missing/duplicate/reordered auth anchors and 
       assert.equal(await readFile(target, 'utf8'), input);
       patchAgentSettings(root);
       const updated = await readFile(target, 'utf8');
-      assert.ok(updated.indexOf('    const { requireApiAuth } = registerAuthAndAccessRoutes') < updated.indexOf('    registerManagedAgentRoutes'));
+      assert.ok(updated.indexOf('    const { requireApiAuth, runWithClientManagementAuth } = registerAuthAndAccessRoutes') < updated.indexOf('    registerManagedAgentRoutes'));
       assert.ok(updated.indexOf('    registerManagedAgentRoutes') < updated.indexOf('    registerTtsRoutes'));
       await access(join(dirname(target), 'ha-agent-settings-routes.mjs'));
       assert.throws(() => patchAgentSettings(root));

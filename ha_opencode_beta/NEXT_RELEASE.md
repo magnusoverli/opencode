@@ -1,4 +1,12 @@
-# Beta 3.6.0b0: HAB and reliability
+# Beta 3.6.0b1: runtime and UI upgrade
+
+Qualify OpenCode CLI/plugin 2.5.1 and OpenChamber 2.10.0 together. Check the
+copy-on-write upgrade from 3.6.0b0 (OpenCode 2.4.1), existing conversations,
+provider sign-in, Usage and ingress recovery. The Home Assistant image disables
+Machines and cross-machine file transfers through `/etc/openchamber/policy.json`;
+ordinary client pairing should still work.
+
+## 3.6.0b0: HAB and reliability
 
 HAB 1.12.1 fixes duplicate reloads for editor-managed
 script saves (#256). Before promotion, verify one Core reload per save on HAOS

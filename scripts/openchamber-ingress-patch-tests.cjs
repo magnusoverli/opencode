@@ -27,6 +27,7 @@ function registerIngressPatchTests(addonRoot) {
     fs.mkdirSync(assets, { recursive: true });
     fs.mkdirSync(ui, { recursive: true });
     fs.writeFileSync(path.join(ui, "runtime-url.ts"), RUNTIME_SOURCE);
+    fs.writeFileSync(path.join(ui, "runtime-auth.ts"), "return new URL(`${base.replace(/\\/+$/, '')}${path}`).toString();");
     fs.writeFileSync(path.join(web, "dist/index.html"), '<html><head><script>const baseUrl = location.origin;</script><script type="module" src="/assets/main.js"></script></head></html>');
     fs.writeFileSync(path.join(assets, "main.js"), MAIN_JS);
     fs.writeFileSync(path.join(assets, "surface-fixture.js"), terminalJs);
@@ -101,10 +102,32 @@ function registerIngressPatchTests(addonRoot) {
       assert.match(result.stderr, /terminal WebAssembly asset not found: ghostty-vt-fixture_123\.wasm/);
     });
 
-    it("keeps the build patch identical across channels", () => {
+    it("rejects an upstream URL builder that drops the ingress mount", t => {
+      const f = fixture(t);
+      fs.writeFileSync(path.join(f.web, "../ui/src/lib/runtime-url.ts"), "const url = new URL(path, baseUrl);");
+      assert.match(f.run().stderr, /sub-path-preserving API URL builder changed/);
+    });
+
+    it("keeps ingress asset handling identical across channels", () => {
       const root = path.join(__dirname, "..");
+      const revision = channel => fs.readFileSync(path.join(root, channel, "Dockerfile"), "utf8")
+        .match(/^ARG OPENCHAMBER_REVISION=([0-9a-f]{40})$/m)[1];
       const relative = "rootfs/opt/openchamber/patch-ingress.js";
-      assert.equal(fs.readFileSync(path.join(root, "ha_opencode", relative), "utf8"), fs.readFileSync(path.join(root, "ha_opencode_beta", relative), "utf8"));
+      const stable = fs.readFileSync(path.join(root, "ha_opencode", relative), "utf8");
+      const beta = fs.readFileSync(path.join(root, "ha_opencode_beta", relative), "utf8");
+      if (revision("ha_opencode") === revision("ha_opencode_beta")) {
+        assert.equal(stable, beta);
+      } else {
+        // 2.10 fixes auth URL joining upstream. The beta baseline pins both
+        // complete scripts; the terminal and stylesheet fixes must stay in sync.
+        const assets = source => {
+          const start = source.indexOf("// Unlike fetch(");
+          const end = source.indexOf("if (cssRootAssetReferences.length > 0)");
+          assert.ok(start >= 0 && end > start);
+          return source.slice(start, end);
+        };
+        assert.equal(assets(stable), assets(beta));
+      }
     });
   });
 }

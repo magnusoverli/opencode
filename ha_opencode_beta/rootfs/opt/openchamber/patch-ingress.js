@@ -51,6 +51,12 @@ if (!runtimeUrlSource.includes("const base = new URL(baseUrl);") ||
     !runtimeUrlSource.includes("const url = new URL(`${base.origin}${base.pathname.replace(/\\/+$/, '')}${normalizedPath}`);")) {
   fail("upstream sub-path-preserving API URL builder changed");
 }
+// 2.10 joins auth paths onto the base directly. The previous new URL(path,
+// base) needed a bundle patch because a leading slash discarded the sub-path.
+const authSource = fs.readFileSync(path.join(packageRoot, "../ui/src/lib/runtime-auth.ts"), "utf8");
+if (!authSource.includes("return new URL(`${base.replace(/\\/+$/, '')}${path}`).toString();")) {
+  fail("upstream sub-path-preserving auth URL builder changed");
+}
 
 if (!fs.existsSync(indexPath)) {
   fail(`index.html not found at ${indexPath}`);
@@ -95,17 +101,11 @@ const cssFiles = fs.readdirSync(assetsDir)
 // 1.16.x). Each pattern therefore captures the names structurally and reuses
 // them via a function replacement instead of hardcoding them, so the patch
 // survives minor version bumps. Validated against 1.14.x through 1.21.0.
-const runtimeUrlPattern =
-  /try\{return new URL\((\w+),`\$\{(\w+)\.replace\(\/\\\/\+\$\/,""\)\}\/`\)\.toString\(\)\}catch\{return \1\}\}/;
-const runtimeUrlReplacement = (_m, arg, base) =>
-  'try{return new URL(' + arg + '.replace(/^\\/+/,""),`${' + base + '.replace(/\\/+$/,"")}/`).toString()}catch{return ' + arg + '}}';
-
 const apiClassifierPattern =
   /(\w+)=>\1\.startsWith\("\/api\/"\)\|\|\1==="\/api"\|\|\1\.startsWith\("\/auth\/"\)\|\|\1==="\/auth"\|\|\1==="\/health"/;
 const apiClassifierReplacement = (_m, p) =>
   p + '=>!' + p + '.startsWith("/api/hassio_ingress/")&&(' + p + '.startsWith("/api/")||' + p + '==="/api"||' + p + '.startsWith("/auth/")||' + p + '==="/auth"||' + p + '==="/health")';
 
-let patchedRuntimeUrl = false;
 let patchedApiClassifier = false;
 let patchedServiceWorker = false;
 let patchedViteAssetsUrl = false;
@@ -115,11 +115,6 @@ let terminalWasmReferences = 0;
 for (const filePath of jsFiles) {
   let content = fs.readFileSync(filePath, "utf8");
   const original = content;
-
-  if (runtimeUrlPattern.test(content)) {
-    content = replaceRegexOnce(content, runtimeUrlPattern, runtimeUrlReplacement, "runtime URL builder");
-    patchedRuntimeUrl = true;
-  }
 
   // The app classifies "/api/*", "/auth/*" and "/health" paths as its own API
   // and prefixes them with the API base URL. The HA ingress base itself starts
@@ -231,9 +226,6 @@ if (cssRootAssetReferences.length > 0) {
   fail(`root asset references remain in CSS: ${cssRootAssetReferences.join(", ")}`);
 }
 
-if (!patchedRuntimeUrl) {
-  fail("runtime URL builder pattern not found");
-}
 if (!patchedApiClassifier) {
   fail("API path classifier pattern not found");
 }

@@ -183,7 +183,10 @@ test("pinned V2 routes generated custom-provider and PPQ selections to controlle
       let selected;
       for (let attempt = 0; attempt < 100; attempt++) {
         selected = await client.model.default({ location });
-        if (selected.data?.providerID === "ppq-private" && selected.data.id === id) return selected;
+        // During discovery the private fallback has the same ID but no pricing.
+        // A retired default should keep that fallback; a live model must replace it.
+        if (selected.data?.providerID === "ppq-private" && selected.data.id === id &&
+            (id === "private/retired-default" || !selected.data.name.includes("Unavailable"))) return selected;
         await sleep(50); // Location registries initialize asynchronously after restart.
       }
       assert.fail("private default did not become available in the location registry");

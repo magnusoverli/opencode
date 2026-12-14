@@ -15,7 +15,15 @@ patch("hmr-state-runtime.ts", `const initialPassword = [processLike.env.OPENCODE
 patch("auth-state-runtime.ts", "assignInjectedEnv(process.env, { OPENCODE_SERVER_PASSWORD: normalized });",
   "// The HA app keeps this credential in process-owned state only.");
 patch("shared-service.ts", "isEnabled: async () => isSharedOpenCodeServiceEnabled(await Promise.resolve(readSettings()).catch(() => null)),", "isEnabled: async () => false,");
-patch("shared-service.ts", "connect: async ({ replaceOutdated = true } = {}) => {", "connect: async ({ replaceOutdated = true } = {}) => {\n    throw new Error('OpenCode is managed by Home Assistant; shared service disabled');");
+patch("shared-service.ts", `connect: async ({ replaceOutdated = true } = {}) => connectSharedOpenCodeService({
+    replaceOutdated,
+    binary: await Promise.resolve(resolveBinary()).catch(() => null),
+    env: buildEnv(),
+    discoverService,
+    ensureService,
+    resolveLaunch,
+    readCliVersion,
+  }),`, "connect: async () => { throw new Error('OpenCode is managed by Home Assistant; shared service disabled'); },");
 patch("lifecycle.ts", "const startOpenCode = async () => {",
   `const startOpenCode = async () => {
     throw new Error('OpenCode is managed by Home Assistant; use the app controls');`);
@@ -23,8 +31,8 @@ patch("lifecycle.ts", "const startOpenCode = async () => {",
 // Express consumes those chunks; the preview serializes the parsed body again.
 // Preserve empty parsed chunked objects too. Upstream 2.5.0 now handles replayed
 // versus streaming framing itself; do not apply the superseded framing patch.
-patch("proxy.ts", "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0) return null;",
-  "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0 && !req.headers?.['transfer-encoding']) return null;");
+patch("proxy.ts", "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0 && !consumedBodies.has(req)) return null;",
+  "if (!hasParsedBodyValue(req.body) && originalContentLength <= 0 && !consumedBodies.has(req) && !req.headers?.['transfer-encoding']) return null;");
 // LAN authentication is scoped to one app activation. init recreates this
 // private runtime directory on restart, invalidating cookies and paired clients
 // together while retaining all persistent UI settings and conversation data.

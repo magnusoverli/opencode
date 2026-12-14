@@ -17,7 +17,8 @@ HTTPS without a reverse proxy. LAN access is off by default.
 
 Beta **3.5.4b2** fixes a V1 history migration that could stop with `message_projection_mismatch (fields: data.text)` when OpenCode generated a notice about a legacy `todowrite` call ([#230](https://github.com/magnusoverli/opencode/issues/230)). Keep the original history intact; the corrected validator checks it on startup.
 
-This beta pins OpenCode `2.4.1`, OpenChamber `2.8.0`, and HAB `1.12.1`, retaining
+This beta pins OpenCode `2.5.1`, OpenChamber `2.10.0`, and HAB `1.12.1`. The
+add-on disables OpenChamber Machines and cross-machine file transfers. It retains
 stable's desktop/mobile workspace recovery and live PPQ
 private-model discovery. It now includes stable 3.5.0's Zigporter compatibility,
 HAB registry-cache and project-upgrade fixes. Beta keeps its own app identity and persistent storage; installing
@@ -27,7 +28,7 @@ is tracked in [#45](https://github.com/magnusoverli/opencode/issues/45).
 
 Agent guidance covers all 48 HAB command families, including which operations use the add-on's guarded tools.
 OpenChamber uses immutable commit
-`30c70496a5ca0105e04e60a783964576973edc8f`, built with Bun `1.4.5` and the reviewed
+`1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e`, built with Bun `1.4.5` and the reviewed
 security lock. The app retains its Ingress asset/API/terminal-WebAssembly and
 private-backend adaptations, rebases the editor/mobile recovery patches, and uses
 upstream's Git 4 environment policy and streaming-proxy fix.

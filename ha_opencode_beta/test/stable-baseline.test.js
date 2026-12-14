@@ -80,18 +80,33 @@ for (const [file, stableHash, betaHash] of [
   ["ha-mcp-server/package-lock.json", "b6356b2c6615d2e7d977adca511303837bcc276628553b80098fcc8e299481c4", "384ac32cedbedaa8a91821224e92dd54f1ef2599c8bf1731574dd168e7e78c62"],
   ["ppq-private-runtime/package-lock.json", "93119143e0299d084336a64c6c454db6927d5ba6fe2d4e82579dc370f5c096f9", "ac9e2d39abede96d396a93111ddb57014f1cabb124965c02d93cdcfd52a6f6db"],
   ["openchamber/security-overrides.json", "e8f8a4376607f37f465e6345d1c7219699bc225978daaaadfa4b407a1311b0b9", "65c5987d829ee347dc3e387ca7bd8e01a7500d3bf27da61e4e76f0b560cd9efa"],
-  ["openchamber/security.bun.lock", "99bce795f2e15c5dffae7a56eb1e3d2898eaafb246a9c1e7a54c35dccfadb11b", "9e9aab1cf7d7a5b8a0105fdbea6bf3277be2d027a96e1835282416ccdf502808"],
-  ["opencode-v2-homeassistant/package.json", "3ebc328ee6b73d43b661320cc5abfc532e688fbb284c6c847a89101273e36104", "ddb211313412fc363cf109a8107fcd4cfe291b1e05261eed1341f3e48e0b0a08"],
-  ["opencode-v2-homeassistant/package-lock.json", "1b9bb566b6dd395068aacecceb87bdd05b88a0d82f0dd93bfe0991cd3d24f222", "964793ffeb80c84cc9f4062db9206b3c594de00c1de664233af62d6ff82bc984"],
+  ["openchamber/security.bun.lock", "99bce795f2e15c5dffae7a56eb1e3d2898eaafb246a9c1e7a54c35dccfadb11b", "e3f8031a5b9abed7b9b6197b9a874ccf770dc95347a1627cd05a47c785eafb58"],
+  ["opencode-v2-homeassistant/package.json", "3ebc328ee6b73d43b661320cc5abfc532e688fbb284c6c847a89101273e36104", "b53dbf993d9ec11932f85721567663194b7ce630068c70ff4a2ff4a39f7e9328"],
+  ["opencode-v2-homeassistant/package-lock.json", "1b9bb566b6dd395068aacecceb87bdd05b88a0d82f0dd93bfe0991cd3d24f222", "faeb485ab5c8c0994633a812f43238d2842d2e036d397df415829e339eaffeb9"],
+  // OpenChamber 2.10.0 changed the source anchors for these integrations.
+  ["openchamber/patch-agent-settings.cjs", "45025f383c4c0ce0986386b0740f22b70728faefdb9035ba1b4360c1bf758e8d", "9a93be2369943cc3936a48bf365ace093db26ed38149c14e34408ca3691bc323"],
+  ["openchamber/patch-app-updates.cjs", "b5fabfd6bfffc3666c1a2c1886047c396dcdef09147477514b5a54075b9c349d", "43f45fa11b5b334ad161b59f489f15f67e7e01aa752875ec91d6edb32cd699f3"],
+  ["openchamber/patch-editor-lsp.cjs", "13f73695293d49d00cc52e76d2d392e8c111c460027173722d6ad5f0daec7178", "4c99ce0424b57cddde374ea0add81e30bf18b8ade15083273104d7f68858a785"],
+  ["openchamber/patch-ingress.js", "3ea7a644f705151784de20919784405b84ff2323bf5ebbbb7484c340b6148d01", "cebdda05efec804949e2fde47f9216877acde273c64627bad83324987b8bee8c"],
+  ["openchamber/patch-managed-backend.cjs", "0aa857d32c6fa09186ca77c4f838d629661191d26761a6180d64c5ffd8aff6fa", "2d69aa0d133c980f6345da3eae762bc6858b2eef026d501ebdae042dbb4b7330"],
+  ["openchamber/patch-provider-signin.cjs", "c395ea29e93af65673dec70633d27ad1a1e7a1b1f132b3f38f78f632bc5cb457", "27de6a0d7d1ba678ee509651a113d41021a846eac9e61f005725910b4278fef0"],
+  ["openchamber/patch-security-dependencies.cjs", "77dfb51171f0f9012317d72037ac498c2f9c069846eb337eef5df891a4a80ad3", "a59f348f8695e66129f1ea49585a856849120a1f267c0be0caab35d95ea069b3"],
+  ["openchamber/patch-usage-model.cjs", "d7fba4903a18dba8250726175f350c46616579aafb7265ab89a918908a66830e", "7e4dab3b61b351ca32310ac0294f7e939b8264707e039cea5986258041402d55"],
 ]) pinnedDeltas.set(`rootfs/opt/${file}`, [stableHash, betaHash]);
+// Runtime pins, OpenChamber build/qualification stages and the pacote adapter.
+pinnedDeltas.set("Dockerfile", [
+  "3b93309f21710733669d5d6b115d57ed0795c89c777f47f9e9841b75d131e6f6",
+  "59cd45be600a8a85ce5f899acf9cb8d9ae250606968eda1384aa7563a16359ee",
+]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")
     .replace("OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode}", "OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode_beta}")],
   ["rootfs/opt/ha-lsp-server/server.js", patternChannel],
-  ["Dockerfile", source => source
-    .replace("ARG HAB_VERSION=1.10.0", "ARG HAB_VERSION=1.12.1")
-    .replace("ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2", "ARG HAB_REVISION=822acf9f8fedbc6bd00957132feabfb1988d24a1")],
+  ["rootfs/opt/openchamber/SECURITY-PATCHES.md", source => source.replace("OpenChamber 2.8.0", "OpenChamber 2.10.0")],
+  ["rootfs/usr/local/bin/opencode-v2-migrate.py", source => source
+    .replace('"2.3.0", "2.4.0"}', '"2.3.0", "2.4.0", "2.4.1"}')
+    .replace('V2_UPGRADE_TARGET = "2.4.1"', 'V2_UPGRADE_TARGET = "2.5.1"')],
   ["rootfs/opt/opencode-assist/install.py", source => source.replace('OWNER = "ha_opencode"', 'OWNER = "ha_opencode_beta"')],
   ["rootfs/opt/opencode-v2-homeassistant/mcp-startup.js", source => source
     .replace('state.channel !== "stable"', 'state.channel !== "beta"')
@@ -111,11 +126,7 @@ test("beta carries every shared stable runtime/build file except reviewed diverg
         pinnedDeltas.get(relative), `Review the pinned changes in ${relative}`);
       continue;
     }
-    let expected = reviewed.has(relative) ? reviewed.get(relative)(stable(relative)) : stable(relative);
-    if (relative === "Dockerfile") {
-      expected = expected.replace("COPY rootfs/opt/ha-mcp-server/package*.json",
-        "COPY rootfs/opt/opencode-v2-homeassistant/scripts/patch-pacote.js /opt/opencode-v2-homeassistant/scripts/\nCOPY rootfs/opt/ha-mcp-server/package*.json");
-    }
+    const expected = reviewed.has(relative) ? reviewed.get(relative)(stable(relative)) : stable(relative);
     assert.equal(current, expected, `Unreviewed stable/beta divergence: ${relative}`);
   }
   for (const file of reviewed.keys()) {
@@ -126,7 +137,7 @@ test("beta carries every shared stable runtime/build file except reviewed diverg
 
 test("beta preserves stable project-upgrade repair and HAB cache integration", () => {
   const migration = "rootfs/usr/local/bin/opencode-v2-migrate.py";
-  assert.equal(beta(migration), stable(migration));
+  assert.equal(beta(migration), reviewed.get(migration)(stable(migration)));
   const server = "rootfs/opt/ha-mcp-server/index.js";
   const fixture = "test/fixtures/opencode-v2-project-upgrade.py";
   assert.equal(beta(fixture), stable(fixture));
@@ -135,8 +146,8 @@ test("beta preserves stable project-upgrade repair and HAB cache integration", (
   assert.equal(beta(server).match(cacheHook)[0], stable(server).match(cacheHook)[0]);
 });
 
-test("beta HAB build overrides match the reviewed image pins", () => {
-  for (const key of ["HAB_VERSION", "HAB_REVISION"]) {
+test("beta build overrides match the reviewed image pins", () => {
+  for (const key of ["HAB_VERSION", "HAB_REVISION", "OPENCODE_V2_VERSION", "OPENCHAMBER_VERSION", "OPENCHAMBER_REVISION"]) {
     const pin = beta("Dockerfile").match(new RegExp(`^ARG ${key}=(\\S+)$`, "m"))[1];
     assert.ok(beta("build.yaml").includes(`  ${key}: "${pin}"`), `${key} override differs from Dockerfile`);
   }

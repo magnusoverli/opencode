@@ -34,8 +34,8 @@ function patchEditorLsp(root, support = path.join(__dirname, 'editor-lsp')) {
   ]);
   // Assert the mount remains behind the existing auth registration.
   const backend = changes[2][1];
-  if (backend.indexOf('const { requireApiAuth } = registerAuthAndAccessRoutes(app, {') < 0
-      || backend.indexOf('const { requireApiAuth } = registerAuthAndAccessRoutes(app, {') > backend.indexOf('    registerEditorLspRoutes(app, {')) {
+  const auth = 'const { requireApiAuth, runWithClientManagementAuth } = registerAuthAndAccessRoutes(app, authAndAccessOptions);';
+  if (backend.split(auth).length !== 2 || backend.indexOf(auth) > backend.indexOf('    registerEditorLspRoutes(app, {')) {
     throw new Error('Editor LSP auth mount changed');
   }
   for (const file of ['editor.ts', 'editor-core.mjs', 'editor-core.d.mts']) {

@@ -7,6 +7,14 @@ const key = "opencodeUpdate.toast.available.manualDescription";
 // Exact upstream values make drift visible when changing the preview revision.
 // Every locale overrides this key, so an English-only patch is insufficient.
 const messages = {
+  gl: [
+    "Versión {version} dispoñible. Actualiza OpenCode da mesma forma en que o instalaches e despois reinicia OpenChamber.",
+    "O proxecto OpenCode publicou a versión {version}. Home Assistant Supervisor xestiona as versións de OpenCode e OpenChamber nesta aplicación. Consulta a páxina da aplicación en Home Assistant para ver se hai actualizacións.",
+  ],
+  it: [
+    "Versione {version} disponibile. Aggiorna OpenCode come l'hai installato, poi riavvia OpenChamber.",
+    "Il progetto OpenCode ha pubblicato la versione {version}. Home Assistant Supervisor gestisce le versioni di OpenCode e OpenChamber in questa app. Controlla la pagina dell’app in Home Assistant per eventuali aggiornamenti.",
+  ],
   ar: [
     "الإصدار {version} متاح. حدّث OpenCode بالطريقة التي ثبّته بها، ثم أعد تشغيل OpenChamber.",
     "الإصدار {version} من OpenCode متاح لدى المشروع الأصلي. يدير Home Assistant Supervisor إصدارات OpenCode وOpenChamber في هذا التطبيق. تحقّق من صفحة التطبيق في Home Assistant بحثًا عن تحديثات؛ لا يعني هذا الإصدار الجديد توفّر تحديث للتطبيق.",

@@ -10,7 +10,7 @@ FROM node:${NODE_VERSION}-trixie-slim AS node-runtime
 # installed. Build with the reviewed security lock, on the target's native runner.
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS openchamber-bun
 FROM node-runtime AS openchamber-builder
-ARG OPENCHAMBER_REVISION=30c70496a5ca0105e04e60a783964576973edc8f
+ARG OPENCHAMBER_REVISION=1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client python3 g++ make \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=openchamber-bun /usr/local/bin/bun /usr/local/bin/bun
@@ -48,6 +48,7 @@ RUN node /tmp/patch-managed-backend.cjs /opt/openchamber-preview/packages/web
 # Skip desktop/mobile lifecycle scripts; explicitly build only the SDK/web assets.
 RUN bun install --frozen-lockfile --ignore-scripts \
     && node /tmp/patch-git-environment.cjs /opt/openchamber-preview/packages/web \
+    && bun run --cwd packages/account-core build \
     && bun run --cwd packages/sdk build \
     && bun run --cwd packages/ui type-check \
     && bun run --cwd packages/web build
@@ -63,12 +64,18 @@ RUN --mount=type=bind,source=test/openchamber-managed-history.test.ts,target=/op
     cd packages/ui && bun test src/components/session/project-import/managedHistory.test.ts src/components/session/project-import/openCodeProjectCandidates.test.ts
 RUN --mount=type=bind,source=test/openchamber-provider-signin.test.tsx,target=/opt/openchamber-preview/packages/ui/src/components/sections/providers/ha-provider-signin.test.tsx,readonly \
     cd packages/ui && bun test src/components/sections/providers/ha-provider-signin.test.tsx
-RUN timeout --signal=TERM --kill-after=10s 180s bun run --cwd packages/web test server/lib/git server/lib/opencode-trust server/opencode-trust-proxy.test.js
+# The upstream test script chains two runners. Pass the filters directly to Vitest.
+# Its Git fixtures use ps and relative worktree links (Git >= 2.48). Install
+# the signed Debian backport in this builder only, after building web assets.
+RUN echo 'deb https://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list \
+    && apt-get update && apt-get install -y --no-install-recommends procps git/trixie-backports \
+    && rm -rf /var/lib/apt/lists/*
+RUN cd packages/web && timeout --signal=TERM --kill-after=10s 180s bun run vitest run server/lib/git server/lib/opencode-trust server/opencode-trust-proxy.test.js
 COPY rootfs/opt/openchamber/patch-ingress.js /tmp/patch-ingress.cjs
 RUN node /tmp/patch-ingress.cjs /opt/openchamber-preview/packages/web
 RUN rm -rf node_modules packages/*/node_modules \
     && bun install --frozen-lockfile --production --ignore-scripts \
-        --filter @openchamber/web --filter @openchamber/sdk
+        --filter @openchamber/web --filter @openchamber/sdk --filter @openchamber/account-core
 RUN node /tmp/patch-git-environment.cjs /opt/openchamber-preview/packages/web
 COPY rootfs/opt/openchamber/patch-proxy-deprecation.cjs /tmp/patch-proxy-deprecation.cjs
 RUN node /tmp/patch-proxy-deprecation.cjs /opt/openchamber-preview/packages/web
@@ -78,7 +85,8 @@ COPY rootfs/opt/openchamber/audit-installed.mjs /tmp/audit-openchamber.mjs
 RUN node /tmp/audit-openchamber.mjs
 RUN node -e 'require("./packages/web/node_modules/node-pty").spawn("/bin/true", []).onExit(e => process.exit(e.exitCode))' \
     && node --input-type=module -e 'await import("./packages/web/build/server/index.js"); process.exit(0)'
-RUN --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openchamber-request-body.mjs,readonly \
+RUN --mount=type=bind,source=rootfs/etc/openchamber/policy.json,target=/etc/openchamber/policy.json,readonly \
+    --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openchamber-request-body.mjs,readonly \
     --mount=type=bind,source=test/openchamber-managed-backend.mjs,target=/tmp/openchamber-managed-backend.mjs,readonly \
     --mount=type=bind,source=test/openchamber-security.mjs,target=/tmp/openchamber-security.mjs,readonly \
     --mount=type=bind,source=test/openchamber-lan-auth.mjs,target=/tmp/openchamber-lan-auth.mjs,readonly \
@@ -114,8 +122,8 @@ ARG NODE_VERSION
 ARG ADDON_CHANNEL=stable
 ARG TTYD_VERSION=1.7.7
 # One pinned V2 runtime and its matching plugin API. No V1 runtime is installed.
-ARG OPENCODE_V2_VERSION=2.4.1
-ARG OPENCHAMBER_VERSION=2.8.0
+ARG OPENCODE_V2_VERSION=2.5.1
+ARG OPENCHAMBER_VERSION=2.10.0
 ARG TINFOIL_VERSION=1.4.0
 ARG TSX_VERSION=4.23.15
 ARG YQ_VERSION=v4.54.3
@@ -323,6 +331,7 @@ RUN set -e; \
 COPY --from=openchamber-builder /opt/openchamber-preview/node_modules /opt/openchamber-preview/node_modules
 COPY --from=openchamber-builder /opt/openchamber-preview/packages/web /opt/openchamber-preview/packages/web
 COPY --from=openchamber-builder /opt/openchamber-preview/packages/sdk /opt/openchamber-preview/packages/sdk
+COPY --from=openchamber-builder /opt/openchamber-preview/packages/account-core /opt/openchamber-preview/packages/account-core
 COPY --from=openchamber-builder /opt/openchamber-preview/LICENSE /opt/openchamber-preview/LICENSE
 RUN test "$(node -p 'require("/opt/openchamber-preview/packages/web/package.json").version')" = "${OPENCHAMBER_VERSION}" \
     && printf '%s\n' "${OPENCHAMBER_VERSION}" > /usr/local/share/openchamber-certified-version
