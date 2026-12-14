@@ -361,8 +361,12 @@ an ordinary Docker build does **not** run that stage.
 Use an LF checkout for Linux builds: hash-checked compatibility files and
 fixtures must retain their committed bytes.
 
-CI selects the affected channels. Shared changes exercise both, in independent
-jobs, so a stable failure does not hide beta results. Contract logs are retained
+Pushes and pull requests check the affected channels. Changes to shared runtime
+or CI logic exercise both. For manual **PR Checks**, `auto` selects beta on
+`beta/*` branches and `beta-v*` tags, and both channels elsewhere. To qualify
+only beta on `main`, choose `beta` in **Run workflow** or run
+`gh workflow run pr-checks.yaml --ref main -f channel=beta`.
+Shared checks still verify channel separation and ingress. Contract logs are retained
 as workflow artifacts; native AMD64/ARM64 image checks retain their build records.
 
 We love contributions! Here's how you can help:
