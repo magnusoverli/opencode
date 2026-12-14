@@ -19,7 +19,20 @@ function patchWorkspaceRecovery(root) {
     }
     files.set(file, "import { WorkspaceRecoveryGate } from '@/components/auth/WorkspaceRecoveryGate';\n" + source.replace(before, after));
   }
+  // The desktop and mobile web clients share this password gate. Keep the
+  // authenticated branch intact; only change what a locked session displays.
+  const auth = 'packages/ui/src/components/auth/SessionAuthGate.tsx';
+  const source = fs.readFileSync(path.join(root, auth), 'utf8').replace(/\r\n/g, '\n');
+  const locked = "  if (state === 'locked') {\n    return (\n      <AuthShell>";
+  const end = "      </AuthShell>\n    );\n  }\n\n  if (!homeChecked";
+  if (source.split(locked).length !== 2 || source.split(end).length !== 2 || source.includes('IngressLoginGate')) {
+    throw new Error('Unexpected OpenChamber login gate');
+  }
+  files.set(auth, "import { IngressLoginGate } from './IngressLoginGate';\n" + source
+    .replace(locked, locked + '\n        <IngressLoginGate>')
+    .replace(end, '        </IngressLoginGate>\n' + end));
   for (const [name, target] of [
+    ['IngressLoginGate.tsx', 'packages/ui/src/components/auth/IngressLoginGate.tsx'],
     ['WorkspaceRecoveryGate.tsx', 'packages/ui/src/components/auth/WorkspaceRecoveryGate.tsx'],
     ['workspaceRecovery.ts', 'packages/ui/src/lib/workspaceRecovery.ts'],
   ]) {

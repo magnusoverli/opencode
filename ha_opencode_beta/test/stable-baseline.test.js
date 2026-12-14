@@ -41,6 +41,15 @@ pinnedDeltas.set("rootfs/opt/opencode-assist/custom_components/opencode_assist/c
   "c8c499d251cc5f2f3daa5f0bba71d1a1e36cfd342d29f440854aa26c8de9d851",
   "cd24c2e6f7b3abfce4243f3065d1aff305ef5cf841c70b9cf086606b09136185",
 ]);
+// #249: distinguish stale HA ingress from the OpenChamber login prompt.
+pinnedDeltas.set("rootfs/opt/openchamber/patch-workspace-recovery.cjs", [
+  "5ab8fa8c932b97f4502929c1474b06fad991f8011d8fb9c2d6581c3e1682bd31",
+  "2a65ea98ab654b4140818b25c4376259b3f4980409f2d80870e3cb395349b5ca",
+]);
+pinnedDeltas.set("rootfs/opt/openchamber/workspace-recovery/workspaceRecovery.ts", [
+  "7abfde82e97cbd64bc1eb5685a56f53a43ac260c1afef0dea53aee2ea52d0356",
+  "e66b27be0634c5a76ea659af18a5db8c83dcb95092fa0d6c203e2162789d1093",
+]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")

@@ -2,6 +2,19 @@
 export type WorkspaceAvailability = 'available' | 'missing' | 'unknown';
 export type WorkspaceRead = (path: string, query: Record<string, string>, signal: AbortSignal) => Promise<Response>;
 
+// This no-store asset is served by the add-on proxy before OpenChamber auth.
+// Probe it independently: a provider or UI 401 alone is not ingress expiry.
+export async function probeIngress(base: string, read: typeof fetch): Promise<'available' | 'expired' | 'unknown'> {
+  try {
+    const response = await read(`${base}/__openchamber_ingress_runtime.js`, {
+      method: 'HEAD', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 401) return 'expired';
+    if (response.status === 200) return 'available';
+  } catch { /* A network failure is not proof of expiry. */ }
+  return 'unknown';
+}
+
 export async function probeWorkspace(directory: string, read: WorkspaceRead): Promise<WorkspaceAvailability> {
   if (!directory) return 'unknown';
   try {
