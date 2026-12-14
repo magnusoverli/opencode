@@ -65,6 +65,45 @@ class FixtureAPI(llm.API):
 
 
 class ContractTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fragmented_readiness_error(self):
+        from custom_components.opencode_assist.client import (
+            _safe_response_error_code,
+        )
+
+        content = SimpleNamespace(
+            read=AsyncMock(side_effect=[
+                b'{"error":"model_',
+                b'catalog_not_ready"}',
+                b"",
+            ])
+        )
+        response = SimpleNamespace(content=content)
+
+        code = await _safe_response_error_code(response)
+        self.assertEqual(code, "model_catalog_not_ready")
+        self.assertEqual(content.read.await_count, 3)
+
+    async def test_stream_timeout_includes_readiness_wait(self):
+        async def events():
+            yield b'{"type":"done"}\n'
+
+        response = SimpleNamespace(status=200, content=events())
+        context = AsyncMock()
+        context.__aenter__.return_value = response
+
+        session = Mock()
+        session.request.return_value = context
+        client = AssistClient(
+            session, "http://127.0.0.1:8768", "a" * 43
+        )
+
+        result = [event async for event in client.stream({"messages": []})]
+        timeout = session.request.call_args.kwargs["timeout"]
+
+        self.assertEqual(timeout.total, 130 + 15)
+        self.assertEqual(timeout.sock_read, 130 + 15)
+        self.assertEqual(result, [{"type": "done"}])
+
     @requires_november
     async def test_november_cached_tools_keep_current_caller_context(self):
         entity = self.entity()
@@ -82,7 +121,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
             await log.async_provide_llm_data(second, ["fixture"], "Changed instructions")
         get_api.assert_awaited_once()
         self.assertEqual(log.content[0].content, prompt)
-        async def stream(payload):
+        async def stream(payload, *, request_origin=None):
             self.assertIn("First instructions", payload["system"])
             yield {"type": "request", "id": "a" * 36}
             yield {"type": "tool_call", "id": "call1", "name": "FixtureRead", "arguments": {"name": "Fixture"}}
@@ -123,7 +162,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
              patch.object(second, "async_get_api_instance", AsyncMock(return_value=llm.APIInstance(
                  second, "Second instructions", context, [FixtureTool(second_calls)]))):
             log.llm_api = await llm.MergedAPI([first, second]).async_get_api_instance(context)
-        async def stream(payload):
+    async def stream(payload, *, request_origin=None):
             self.assertEqual([tool["name"] for tool in payload["tools"]], ["fixture__FixtureRead", "second__FixtureRead"])
             yield {"type": "request", "id": "a" * 36}
             yield {"type": "tool_call", "id": "call1", "name": "second__FixtureRead", "arguments": {"name": "Fixture"}}
@@ -211,7 +250,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_chatlog_executes_tool_with_original_context(self):
         entity = self.entity()
         log, calls = self.log(tools=True)
-        async def stream(payload):
+        async def stream(payload, *, request_origin=None):
             self.assertEqual([tool["name"] for tool in payload["tools"]], ["FixtureRead"])
             self.assertEqual(payload["system"], "Only HA's system prompt")
             yield {"type": "request", "id": "a" * 36}
@@ -234,7 +273,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         entity = self.entity()
         log, _ = self.log()
         closed = asyncio.Event()
-        async def stream(payload):
+        async def stream(payload, *, request_origin=None):
             try:
                 yield {"type": "request", "id": "a" * 36}
                 yield {"type": "tool_call", "id": "call1", "name": "NotSelected", "arguments": {}}
@@ -251,7 +290,7 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         task = ai_task.GenDataTask("fixture", "Return data", structure=probatio.Schema({probatio.Required("count"): int}))
         for answer, valid in [("{\"count\":3}", True), ("{\"count\":\"bad\"}", False), ("not json", False)]:
             log, _ = self.log()
-            async def stream(payload):
+            async def stream(payload, *, request_origin=None):
                 self.assertIn("count", payload["system"])
                 yield {"type": "request", "id": "a" * 36}
                 yield {"type": "text", "text": answer}
