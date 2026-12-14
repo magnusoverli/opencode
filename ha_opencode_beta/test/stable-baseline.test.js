@@ -32,6 +32,15 @@ pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/context.js", [
   "0fcbf4b414de81eaeea3fb75a5d9a733952cb3be066193dd6c848d4d4d69d3c4",
   "7b6d81f2cb2587e5dd7854d12328dff51786878815f0a39705500691d581b0c0",
 ]);
+// #250: bounded Assist readiness and sanitized companion diagnostics.
+pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/assist-service.js", [
+  "ebacd4911b25adc3fe6a460ce2f3edac59211d9fa5e9bd583de9216f7d0092d2",
+  "f646f8c08a8d1dd980dd193b22151c55ee0101ceffeddce83f89f13407b4fc9d",
+]);
+pinnedDeltas.set("rootfs/opt/opencode-assist/custom_components/opencode_assist/client.py", [
+  "c8c499d251cc5f2f3daa5f0bba71d1a1e36cfd342d29f440854aa26c8de9d851",
+  "cd24c2e6f7b3abfce4243f3065d1aff305ef5cf841c70b9cf086606b09136185",
+]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")

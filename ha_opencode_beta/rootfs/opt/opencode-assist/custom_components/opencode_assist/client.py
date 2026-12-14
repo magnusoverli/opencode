@@ -2,10 +2,40 @@
 
 import asyncio
 import json
+import logging
 from urllib.parse import urlsplit
 
 import aiohttp
 from homeassistant.exceptions import HomeAssistantError
+
+_LOGGER = logging.getLogger(__name__)
+_ERROR_MESSAGES = {
+    "assist_not_ready": "OpenCode Assist is still initializing",
+    "assist_plugin_failed": "OpenCode Assist failed to initialize",
+    "model_catalog_not_ready": "The selected OpenCode Assist model is not available yet",
+    "unsupported_model": "The selected OpenCode Assist model is unsupported",
+    "busy": "OpenCode Assist is busy",
+    "assist_unavailable": "OpenCode Assist is unavailable",
+}
+
+
+async def _safe_response_error_code(response) -> str:
+    """Extract only a known error code, including from fragmented responses."""
+    try:
+        body = bytearray()
+        async with asyncio.timeout(2):
+            while len(body) <= 4096:
+                chunk = await response.content.read(4097 - len(body))
+                if not chunk:
+                    break
+                body.extend(chunk)
+        if len(body) > 4096:
+            return "unclassified"
+        data = json.loads(body)
+    except (aiohttp.ClientError, TimeoutError, ValueError, RecursionError):
+        return "unclassified"
+    code = data.get("error") if isinstance(data, dict) else None
+    return code if isinstance(code, str) and code in _ERROR_MESSAGES else "unclassified"
 
 
 class AssistAuthError(HomeAssistantError):
@@ -89,7 +119,13 @@ class AssistClient:
         self._active.add(task)
         complete = False
         try:
-            async with self._request("POST", "/v1/requests", json=payload) as response:
+            # Allow 15 seconds of read-only readiness checks before generation.
+            timeout = aiohttp.ClientTimeout(total=145, sock_read=145)
+            async with self._request("POST", "/v1/requests", json=payload, timeout=timeout) as response:
+                if response.status not in (200, 401, 403):
+                    code = await _safe_response_error_code(response)
+                    _LOGGER.warning("OpenCode Assist request failed: HTTP %s (%s)", response.status, code)
+                    raise HomeAssistantError(_ERROR_MESSAGES.get(code, "OpenCode Assist is unavailable"))
                 self._check(response)
                 async for line in response.content:
                     if len(line) > 262144:

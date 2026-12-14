@@ -10,6 +10,60 @@ import { startAssistHttp } from "../rootfs/opt/opencode-v2-homeassistant/assist-
 import { createAssistBootstrap } from "../rootfs/opt/opencode-v2-homeassistant/assist-discovery.js";
 import { startAssistFixture } from "./helpers/assist-fixture.mjs";
 
+test("Assist waits only before session creation, bounds cold starts and never replays prompts (#250)", async t => {
+  const model = { providerID: "fixture", id: "coding", capabilities: { input: ["text"], output: ["text"] } };
+  let status = "starting", created = 0, started = 0, reads = 0;
+  const client = {
+    plugin: { list: async () => {
+      const current = status;
+      if (status === "starting") status = "active";
+      return { data: [{ id: "homeassistant.assist", state: { status: current } }] };
+    } },
+    model: { list: async () => {
+      if (++reads === 1) throw Object.assign(new Error(), { _tag: "ServiceUnavailableError" });
+      return { data: reads === 2 ? [] : [model] };
+    } },
+    session: {
+      create: async () => ({ id: String(++created) }), update: async () => {},
+      interrupt: async () => {}, remove: async () => {},
+    },
+    rpc: () => ({
+      prepare: async () => ({ requestID: "fixture", permissions: [] }),
+      start: async () => { started++; }, poll: async () => ({ events: [{ type: "done" }] }),
+      release: async () => {},
+    }),
+  };
+  const service = createAssistService({ client, authenticate: () => "owner", readinessTimeoutMs: 200, readinessPollMs: 2 });
+  const server = createServer(service.handle);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.close(); await service.close(); });
+  const send = (tools = []) => fetch(`http://127.0.0.1:${server.address().port}/v1/requests`, {
+    method: "POST", headers: { Authorization: "Bearer fixture", "Content-Type": "application/json" },
+    body: JSON.stringify({ model: { id: model.id, providerID: model.providerID }, tools, messages: [], system: "" }),
+  });
+  assert.match(await (await send()).text(), /"done"/);
+  assert.equal(reads, 3);
+  assert.deepEqual(await (await send([{}])).json(), { error: "unsupported_model" });
+  status = "failed";
+  assert.deepEqual(await (await send()).json(), { error: "assist_plugin_failed" });
+  status = "active";
+  client.model.list = async () => ({ data: [] });
+  assert.deepEqual(await (await send()).json(), { error: "model_catalog_not_ready" });
+  let waiting;
+  const pending = new Promise(resolve => { waiting = resolve; });
+  client.plugin.list = (_, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    waiting();
+  });
+  const cancelled = send();
+  await pending;
+  await service.revoke("owner");
+  assert.notEqual((await cancelled).status, 200);
+  assert.deepEqual(await (await send()).json(), { error: "assist_not_ready" });
+  assert.equal(created, 1);
+  assert.equal(started, 1);
+});
+
 test("scoped HTTP facade uses the managed workspace's model, streams and removes disposable sessions", { timeout: 45000 }, async () => {
   const fixture = await startAssistFixture(async (body, emit) => {
     assert.equal(body.tools?.length ?? 0, 0);
