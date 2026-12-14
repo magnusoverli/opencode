@@ -455,6 +455,14 @@ generated briefings and decision digests are skipped with a warning.
 
 Older releases maintained additional AGENTS copies. Beta now uses the packaged global source and preserves edited legacy files for review. Custom rules belong in `AGENTS.local.md`; the app never overwrites that file.
 
+For long dashboard projects, keep a short project checkpoint: the last verified
+revision, what must stay identical, one next change and the visible acceptance
+checks. Refer to it by path after compaction or a model switch. A summary may
+omit details. For example, when adding cards 11–14, compare cards 1–10 against
+the baseline and verify the new entity bindings in the rendered dashboard.
+Ask for separate **configuration checked** and **UI verified** results; if no
+browser or screenshot is available, the second result is **not verified**.
+
 **Install briefing** (option, default on). Regenerated at every start: Home Assistant version and installation type, how your configuration is split up (including whether `automations.yaml` is UI-managed), your areas and floors by name, entity counts per domain, integrations and device stacks, and your custom components. It is rebuilt rather than appended to and capped at roughly 500 tokens, so it cannot grow. It is produced by the add-on, not the AI, and never contains `secrets.yaml` values, tokens, or your coordinates.
 
 **Decision notes** (option, default on). Configuration records *what*; notes record
@@ -1743,6 +1751,35 @@ Only documented built-in provider packages are accepted; external packages and
 resolve to a configured, nonempty supported key. Provider `env` declarations
 without keys produce a warning so native account sign-in remains possible.
 
+#### Remote Ollama inference
+
+To run inference on another machine while keeping the add-on's Home Assistant
+tools, use a distinct custom provider ID rather than selecting the built-in
+local model. In **Custom OpenCode configuration**, use plain URLs (no Markdown
+links). For a trusted LAN endpoint that does not require authentication:
+
+```json
+{
+  "model": "lan-ollama/qwen",
+  "providers": {
+    "lan-ollama": {
+      "name": "LAN Ollama",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://ollama.example.test:11434/v1", "apiKey": "ollama" },
+      "models": { "qwen": { "modelID": "qwen2.5:7b", "name": "Qwen LAN" } }
+    }
+  }
+}
+```
+
+Replace the host and model tag with values reachable from the **app**. The
+`ollama` string is a placeholder, not a credential. For authenticated servers
+use HTTPS and the environment-variable example above. Save and restart, then
+select **Qwen LAN** in `/models` in a new session. Check the remote server
+received `/v1/chat/completions`. A local `llama-server` startup error is a reason
+to check the selected provider and model, not to install a binary on Home Assistant.
+This moves inference only; the add-on still runs its own managed OpenCode backend.
+
 Backend environment forwarding currently supports uppercase, non-reserved
 `*_API_KEY` variables only. HA, Supervisor, PPQ and managed-policy names are
 reserved. Other variables retain separate shell/service handling and generate
@@ -1869,6 +1906,17 @@ from `opencode_config` so MCP registration and tool permissions remain explicitl
 configured; it does not enable third-party plugins. The
 option accepts a JSON object with `servers` and optional ordered `permissions`.
 External tools default to `ask`; later permission entries override that default.
+
+Add the server in the Home Assistant app's **Configuration** page, not in the
+OpenChamber server editor. For a server that needs no credentials, replace
+the example URL below, save, restart the app and check `/mcps` in the terminal:
+
+```json
+{"servers":{"example":{"type":"remote","url":"https://mcp.example.test/mcp"}}}
+```
+
+The managed adapter does not support interactive OAuth for external servers.
+For a bearer token use the secret-file example below.
 
 During a 2.x upgrade, compatible legacy `mcp` and `permission` fields in the
 add-on's `opencode_config` option are read automatically. Project-level files
