@@ -16,6 +16,9 @@ function fixture(t) {
   fs.mkdirSync(path.dirname(mobile), { recursive: true });
   fs.mkdirSync(path.join(root, 'packages/ui/src/components/auth'), { recursive: true });
   fs.mkdirSync(path.join(root, 'packages/ui/src/lib'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'packages/ui/src/hooks'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'packages/ui/src/hooks/useRouter.ts'),
+    '  const initializedRef = React.useRef(false);\n        await applyRouteState(request.route, request.handoff, request.initial);\n');
   fs.writeFileSync(desktop, 'import App from "./App";\n            <App apis={runtimeAPIs} />\n');
   fs.writeFileSync(mobile, 'import { MobileApp } from "./MobileApp";\n  const app = <FireworksProvider><MobileApp apis={resolvedApis} /></FireworksProvider>;\n');
   const auth = path.join(root, 'packages/ui/src/components/auth/SessionAuthGate.tsx');

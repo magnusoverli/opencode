@@ -405,6 +405,8 @@ try {
   await page.waitForSelector('button[data-composer-morph-prompt="true"]', { visible: true, timeout: 30000 });
   await page.tap('button[data-composer-morph-prompt="true"]');
   await page.waitForSelector('[contenteditable="true"]', { visible: true, timeout: 30000 });
+  assert.equal(new URL(page.url()).searchParams.has('session'), false, 'Mobile recovery clears the historical URL');
+  assert.equal(await page.$('[data-testid="workspace-recovery"]'), null, 'Mobile recovery opens a usable draft');
   assert.deepEqual((await client.session.get({ sessionID: id })).location, historical.location,
     'Mobile recovery preserves the historical session location');
   assert.equal(await page.$('#ha-assist-setup'), null);

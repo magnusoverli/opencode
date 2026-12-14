@@ -59,7 +59,10 @@ RUN --mount=type=bind,source=test/openchamber-model-fixture.cjs,target=/tmp/open
     && (cd packages/ui && bun test src/stores/useConfigStore.test.ts && bun test src/lib/runtime-url.test.ts) \
     && node --test /tmp/openchamber-usage.mjs
 RUN --mount=type=bind,source=test/openchamber-workspace-gate.test.tsx,target=/opt/openchamber-preview/packages/ui/src/components/auth/WorkspaceRecoveryGate.test.tsx,readonly \
-    cd packages/ui && bun test src/components/auth/WorkspaceRecoveryGate.test.tsx
+    --mount=type=bind,source=test/openchamber-recovery-router.inc.tsx,target=/tmp/recovery-router.inc.tsx,readonly \
+    cd packages/ui && bun test src/components/auth/WorkspaceRecoveryGate.test.tsx \
+    && cat /tmp/recovery-router.inc.tsx >> src/hooks/useRouter.test.tsx \
+    && bun test src/hooks/useRouter.test.tsx
 RUN --mount=type=bind,source=test/openchamber-managed-history.test.ts,target=/opt/openchamber-preview/packages/ui/src/components/session/project-import/managedHistory.test.ts,readonly \
     cd packages/ui && bun test src/components/session/project-import/managedHistory.test.ts src/components/session/project-import/openCodeProjectCandidates.test.ts
 RUN --mount=type=bind,source=test/openchamber-provider-signin.test.tsx,target=/opt/openchamber-preview/packages/ui/src/components/sections/providers/ha-provider-signin.test.tsx,readonly \

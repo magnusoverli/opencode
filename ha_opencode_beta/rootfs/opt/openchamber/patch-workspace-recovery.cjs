@@ -12,6 +12,23 @@ function patchWorkspaceRecovery(root) {
       '  const mobileApp = <FireworksProvider><MobileApp apis={resolvedApis} /></FireworksProvider>;\n  const app = isNativeShell ? mobileApp : <WorkspaceRecoveryGate>{mobileApp}</WorkspaceRecoveryGate>;'],
   ];
   const files = new Map();
+  // The router awaits the global session list during cold-link navigation.
+  // Recovery can unmount it and clear the URL while that read is in flight.
+  const router = 'packages/ui/src/hooks/useRouter.ts';
+  const routerSource = fs.readFileSync(path.join(root, router), 'utf8').replace(/\r\n/g, '\n');
+  const init = '  const initializedRef = React.useRef(false);';
+  const apply = '        await applyRouteState(request.route, request.handoff, request.initial);';
+  if (routerSource.split(init).length !== 2 || routerSource.split(apply).length !== 2 ||
+      routerSource.includes('routerMounted')) {
+    throw new Error('Unexpected workspace recovery source: ' + router);
+  }
+  files.set(router, routerSource.replace(init, `${init}
+  const routerMounted = React.useRef(false);
+  React.useEffect(() => {
+    routerMounted.current = true;
+    return () => { routerMounted.current = false; };
+  }, []);`).replace(apply, `${apply}
+        if (!routerMounted.current) break;`));
   for (const [file, before, after] of edits) {
     const source = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
     if (source.split(before).length !== 2 || source.includes('WorkspaceRecoveryGate')) {

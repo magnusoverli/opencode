@@ -57,10 +57,10 @@ pinnedDeltas.set("rootfs/opt/opencode-assist/custom_components/opencode_assist/c
   "c8c499d251cc5f2f3daa5f0bba71d1a1e36cfd342d29f440854aa26c8de9d851",
   "cd24c2e6f7b3abfce4243f3065d1aff305ef5cf841c70b9cf086606b09136185",
 ]);
-// #249: distinguish stale HA ingress from the OpenChamber login prompt.
+// #249: distinguish stale HA ingress from login; guard delayed routes after recovery.
 pinnedDeltas.set("rootfs/opt/openchamber/patch-workspace-recovery.cjs", [
   "5ab8fa8c932b97f4502929c1474b06fad991f8011d8fb9c2d6581c3e1682bd31",
-  "2a65ea98ab654b4140818b25c4376259b3f4980409f2d80870e3cb395349b5ca",
+  "01fb761ff83426ae159f4a24d5efbd0811adc9978acab6ccd81aaf77aa97d4e1",
 ]);
 pinnedDeltas.set("rootfs/opt/openchamber/workspace-recovery/workspaceRecovery.ts", [
   "7abfde82e97cbd64bc1eb5685a56f53a43ac260c1afef0dea53aee2ea52d0356",
@@ -96,9 +96,11 @@ for (const [file, stableHash, betaHash] of [
 // Runtime pins, OpenChamber build/qualification stages and the pacote adapter.
 pinnedDeltas.set("Dockerfile", [
   "3b93309f21710733669d5d6b115d57ed0795c89c777f47f9e9841b75d131e6f6",
-  "59cd45be600a8a85ce5f899acf9cb8d9ae250606968eda1384aa7563a16359ee",
+  "3066d59affebbdf5713f4f57c86ea1c9efb722d3d051c4b13acca8d9a842873b",
 ]);
 const reviewed = new Map([
+  [".dockerignore", source => source.replace("!test/openchamber-workspace-gate.test.tsx",
+    "!test/openchamber-workspace-gate.test.tsx\n!test/openchamber-recovery-router.inc.tsx")],
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")
     .replace("OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode}", "OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode_beta}")],

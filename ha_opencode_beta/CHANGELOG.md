@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.6.0b1
+
+- Update OpenCode and its plugin to **2.5.1** and OpenChamber to **2.10.0**. Existing 3.6.0b0 installations can upgrade in place. HAB stays at 1.12.1.
+- Keep Machines and cross-machine file access disabled. You can still pair clients with the Home Assistant add-on.
+- Fix a race where a slow session list could reopen a missing workspace after you selected a valid directory. The original conversation keeps its history and directory.
+
 ## 3.6.0b0
 
 The first 3.6 beta builds on 3.5.5b2. Existing beta users can update in place. OpenCode stays at 2.4.1 and OpenChamber at 2.8.0.
