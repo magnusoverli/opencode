@@ -164,6 +164,7 @@ describe("Home Assistant OpenCode V2 plugin", () => {
       url: "http://127.0.0.1:43110/mcp",
       headers: { Authorization: `Bearer ${CALLER_SECRET}` },
       oauth: false,
+      pool: false,
       disabled: false,
       codemode: false,
       timeout: { startup: 30_000, catalog: 60_000, execution: 60_000 },
@@ -221,6 +222,7 @@ describe("Home Assistant OpenCode V2 plugin", () => {
     transform({ set: (name, value) => servers.set(name, value) });
 
     assert.deepEqual([...servers.keys()], [MCP_SERVER_NAME, NATIVE_MCP_SERVER_NAME]);
+    assert.equal(servers.get(NATIVE_MCP_SERVER_NAME).pool, false);
     assert.equal(servers.get(NATIVE_MCP_SERVER_NAME).url, "http://127.0.0.1:43110/native-mcp");
     assert.equal(
       servers.get(NATIVE_MCP_SERVER_NAME).headers.Authorization,

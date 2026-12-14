@@ -363,6 +363,13 @@ RUN test "$(node -p 'require("/opt/openchamber-preview/packages/web/package.json
 # Copy root filesystem (server code, scripts, etc.)
 COPY rootfs /
 
+# Keep the shared service inventory in one place in the source tree. Install
+# its markers in the base image's user bundle, retaining its user/user2 types.
+# Even an empty s6-rc.d/user would switch s6 back to the deprecated layout.
+RUN cd /etc/s6-overlay \
+    && mv s6-rc.d/user/contents.d/* user-bundles.d/user/contents.d/ \
+    && rmdir s6-rc.d/user/contents.d s6-rc.d/user
+
 # Verify the LAN native-app flow against the pinned UI's actual authentication.
 RUN --mount=type=bind,source=test/v2-ui-lan-fixture.mjs,target=/tmp/v2-ui-lan-fixture.mjs,readonly \
     timeout --signal=TERM --kill-after=5s 45s node /tmp/v2-ui-lan-fixture.mjs
@@ -418,6 +425,13 @@ RUN set -e; \
 # injection on both supported architectures. It is not part of ordinary local image builds;
 # the Supervisor devcontainer separately covers the shipped s6 service graph.
 FROM runtime AS boundary-test
+RUN --network=none bash -ec 'source /usr/lib/bashio/bashio.sh; declare -F bashio::app.version' \
+    && cd /etc/s6-overlay \
+    && test ! -e s6-rc.d/user \
+    && s6-rc-compile /tmp/check-s6 s6-rc.d user-bundles.d /package/admin/s6-overlay/etc/s6-rc/sources \
+    && s6-rc-db -c /tmp/check-s6 contents user > /tmp/check-members \
+    && test "$(sort /tmp/check-members)" = "$(ls -1 user-bundles.d/user/contents.d | sort)"
+
 RUN --network=none --mount=type=bind,source=test/fixtures/opencode-v2-legacy-data.py,target=/tmp/legacy/test/fixtures/opencode-v2-legacy-data.py,readonly \
     ln -s / /tmp/legacy/rootfs \
     && timeout --signal=TERM --kill-after=5s 30s \

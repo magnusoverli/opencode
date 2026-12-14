@@ -93,12 +93,18 @@ for (const [file, stableHash, betaHash] of [
   ["openchamber/patch-security-dependencies.cjs", "77dfb51171f0f9012317d72037ac498c2f9c069846eb337eef5df891a4a80ad3", "a59f348f8695e66129f1ea49585a856849120a1f267c0be0caab35d95ea069b3"],
   ["openchamber/patch-usage-model.cjs", "d7fba4903a18dba8250726175f350c46616579aafb7265ab89a918908a66830e", "7e4dab3b61b351ca32310ac0294f7e939b8264707e039cea5986258041402d55"],
 ]) pinnedDeltas.set(`rootfs/opt/${file}`, [stableHash, betaHash]);
-// Runtime pins, OpenChamber build/qualification stages and the pacote adapter.
+// Managed MCP routes use private connections instead of probing a shared pool.
+pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/plugin.js", [
+  "7ad3091f48b4d6f22a7234734ed02ad1c2b514905a4ce8e2e6c015f73900197c",
+  "c5479ab5cff42d5066dfbe8f9882264b2965e6fe9e1874b6944f38ffaf1eeb7f",
+]);
+// Runtime pins, OpenChamber stages, pacote adapter and s6 user bundle layout.
 pinnedDeltas.set("Dockerfile", [
   "3b93309f21710733669d5d6b115d57ed0795c89c777f47f9e9841b75d131e6f6",
-  "fa5f9f2bffcf341c12769a4eef2efc235bb67816d5d742260ac48be2a37eefe3",
+  "3f158150c4554030e860bba3dee9a73766dc746a373712a6332a7aded657892e",
 ]);
 const reviewed = new Map([
+  ["rootfs/etc/s6-overlay/s6-rc.d/init-opencode/run", source => source.replace("bashio::addon.version", "bashio::app.version")],
   [".dockerignore", source => source.replace("!test/openchamber-workspace-gate.test.tsx",
     "!test/openchamber-workspace-gate.test.tsx\n!test/openchamber-recovery-router.inc.tsx")],
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source

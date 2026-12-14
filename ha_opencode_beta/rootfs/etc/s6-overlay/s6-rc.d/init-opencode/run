@@ -39,7 +39,7 @@ else
 fi
 
 # Save addon version for the terminal banner
-ADDON_VERSION=$(bashio::addon.version)
+ADDON_VERSION=$(bashio::app.version)
 printf '%s\n' "${ADDON_VERSION}" > /data/.addon_version
 printf '%s\n' "${ADDON_CHANNEL}" > /data/.addon_channel
 
