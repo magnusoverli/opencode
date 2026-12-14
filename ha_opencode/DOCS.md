@@ -3,6 +3,69 @@
 Your Home Assistant configuration assistant, powered by OpenCode V2. Use the
 terminal or OpenChamber web workspace with one shared, app-managed backend.
 
+## Upgrading to 3.6.0
+
+Stable **3.6.0** promotes **3.6.0b2**. Finish active requests, take a Home
+Assistant backup including OpenCode and your Home Assistant configuration,
+then update the existing **OpenCode** app in place. The upgrade from 3.5.4
+validates a copy of your OpenCode 2.4.1 history before switching to 2.5.1.
+Keep the old data and migration journal if validation stops. Rollback requires
+the pre-upgrade Home Assistant backup. Installing stable alongside beta does
+not move beta's conversations, settings or sign-ins.
+
+After upgrading, Supervisor stops the app while copying its private data and
+restarts it if it was running. Backups preserve installed voices, speech models,
+user-installed npm packages, settings and history. The CLI recreates its log
+directory after restore. The backup taken **before** updating still uses the
+previous version's policy. Include Home Assistant configuration for files
+under `/homeassistant`.
+
+OpenChamber 2.10.0 keeps client pairing available but disables Machines and
+cross-machine file access. If ingress expires, reopen the app from Home Assistant.
+For a missing workspace, choose a valid folder to start a new draft. The
+original conversation keeps its history and directory.
+
+Assist waits for backend readiness after idle and never resends a voice request.
+If you installed the optional companion manually, use the matching
+[`opencode-assist.zip`](https://github.com/magnusoverli/opencode/releases/download/v3.6.0/opencode-assist.zip)
+for the updated error reporting. After a manual or managed companion update,
+restart Home Assistant Core to load the new files.
+
+### Diagnostics
+
+In the app's root terminal, these read-only commands print JSON with UTC time,
+channel, app version and the managed server's status. `null` means unknown.
+
+- `opencode diagnostics backup` reports the apparent size of `/data` before
+  exclusions and compression and space available on that filesystem. Neither
+  measures the backup destination. If Supervisor times out at `finishing_file`,
+  check its **default** update-backup storage, which may differ from a manual
+  backup destination. Compare against a local default with enough space, keeping
+  backups enabled. Record any subsequent startup error separately.
+- `opencode diagnostics quota` reports whether the runtime returned usage data,
+  whether it included Go information and how many budgets were present. This
+  API has no daily free-message meter. Compare UTC, model, runtime version,
+  workspace, login method and network. Share only the report and outcome,
+  not credentials or raw account responses.
+
+HAB's `capability probe` can produce five blocked `supervisor/api` WebSocket
+messages: one Supervisor lookup and four ESPHome lookups. Correlate timestamps
+with the command. Prefer `get_supervisor_health`, `get_backup_posture` or
+`supervisor_app_inspect` for the corresponding checks. Declared port mappings
+and host networking are configuration, not evidence of active listeners.
+
+OpenChamber checks the optional bridge on an externally managed backend.
+`POST /api/rpc/openchamber/prove` returning 400 with `rpc.unavailable` and no
+`openchamber` plugin listed is expected with the default plugins. A 400 alone
+does not establish the cause. The bridge is independent of Home Assistant MCP.
+
+New `uv python install` downloads and executable links go under `/data/v2/uv/`.
+If earlier links already block startup, back up and stop the app before offline
+recovery. Have an administrator verify `/data/v2/current` and move only confirmed
+uv artifacts (the `bin/python3.x` link itself and, if implicated, `data/uv/python/`)
+outside `generations/` and `work/`. Keep their original paths for rollback.
+Restart and check sessions and credentials.
+
 ## Upgrading to 3.5.4
 
 Stable **3.5.4** promotes **3.5.4b3**. Take a Home Assistant backup, then
@@ -459,7 +522,7 @@ at `/usr/share/doc/ha-opencode/NOTICE` and in this repository's
 
 ## OpenCode 3.3 at a glance
 
-- **Official V2 runtime**: CLI and plugin are pinned to OpenCode `2.1.4` using the official `@opencode` packages.
+- **Official V2 runtime**: CLI and plugin are pinned to OpenCode `2.5.1` using the official `@opencode` packages.
 - **Forward state upgrades**: Earlier V2 data upgrades through a validated private copy, preserving conversations, sign-ins and permissions. Successful upgrades remove obsolete generations; failed conversion preserves its input and reports an error. There is no application runtime fallback or rollback selector.
 - **V2-only runtime**: One pinned OpenCode V2 server replaces V1 and the runtime selector. The server runs as root for Home Assistant filesystem compatibility; its attached terminal runs as UID `60001`.
 - **Managed CLI**: `opencode` and `opencode2` address the same V2 server. `opencode status`, `opencode service status`, and `opencode api GET /api/info` inspect the existing server without starting another daemon.
@@ -470,8 +533,8 @@ at `/usr/share/doc/ha-opencode/NOTICE` and in this repository's
 - **ESPHome 2026.8 support**: Device Builder migrations can be previewed as validated, hash-guarded candidates; structured DNS/mDNS/ICMP troubleshooting and bounded crash decoding are available; naturally completed log and job streams now finish immediately.
 - **Startup hooks**: Your own `.sh` scripts, kept in your configuration directory, run once every time the add-on starts — the supported way to add a bridge or a small service without editing files inside the container, which never survives a restart. Off by default. See [Startup Hooks (Beta)](#startup-hooks-beta).
 - **Home context**: Sessions now start knowing your installation. A generated **Install briefing** describes your setup (version, areas, entity counts, configuration layout, integrations), **decision notes** carry lasting decisions between sessions once you approve them, and `AGENTS.local.md` holds your own instructions where add-on updates cannot overwrite them. Both options default on and switch off independently. See [Home Context (Beta)](#home-context-beta).
-- **OpenChamber V2**: The web interface is built from pinned release `2.5.2` source and a reviewed security dependency lock. It attaches to the same app-owned V2 backend as the terminal, with independently supervised UI lifecycle and Ingress-adapted assets.
-- **Native Home Assistant MCP bridge**: Optional bridge from OpenCode to Home Assistant Core's native LLM MCP endpoint (`/api/mcp/<API ID>`, default `assist`) for testing the new native LLM/MCP platform when the running Home Assistant version supports it.
+- **OpenChamber V2**: The web interface is built from pinned release `2.10.0` source and a reviewed security dependency lock. It attaches to the same app-owned V2 backend as the terminal, with independently supervised UI lifecycle and Ingress-adapted assets.
+- **Native Home Assistant MCP bridge**: New installations use Home Assistant's configured `/api/mcp` endpoint. Upgrades preserve effective enablement. You can also select Assist or a custom registered API.
 - **Compact Home Assistant context**: New `get_home_context` MCP tool gives agents focused area/domain/entity context with area and device metadata instead of broad state dumps.
 - **Native LLM provider development guide**: New `get_ha_llm_development_guide` MCP tool helps custom integration authors build `<integration>/llm.py` tool providers aligned with Home Assistant's upstream architecture.
 - **Serial device access**: Selected host UART/serial devices can be mapped into the add-on for USB flashing and adapter inspection workflows. Full Supervisor `uart` and `udev` manifest flags remain disabled by default because they are static permissions, not runtime user options.
@@ -491,14 +554,19 @@ Four files decide what OpenCode knows about your installation before you type an
 
 | File | What it is | Who writes it |
 |------|-----------|---------------|
-| `/config/AGENTS.md` | The add-on's own instructions | The add-on, refreshed on update |
+| `/run/opencode-v2/config/opencode/AGENTS.md` | The app's packaged global instructions | Regenerated from the image at startup |
 | `/config/AGENTS.local.md` | **Your** standing instructions | You; the add-on never touches it |
 | `/data/context/home-briefing.md` | Generated summary of your setup | The add-on, rebuilt on every start |
 | `/config/opencode/decisions.yaml` | Lasting decisions you approved | OpenCode, only when you say yes |
 
 **Your own instructions.** Create `/config/AGENTS.local.md` for standing preferences — "all Zigbee goes through Zigbee2MQTT", "new config goes in `packages/`", "always show me the diff first". A commented example lands at `/config/AGENTS.local.md.example` on first install. Add-on updates never overwrite it, `AGENTS.md` still wins on conflict, and deleting the file turns it off.
 
-This also fixes a real problem: `AGENTS.md` used to be refreshed on every add-on update whenever it still carried its original heading, which quietly discarded customizations added to it. The add-on now compares the file against what it last wrote and leaves edited copies alone, keeping a `.bak` copy the first time it cannot tell.
+The context reader retries short-lived filesystem failures and silently skips
+missing optional files. If an existing `AGENTS.local.md` still cannot be read,
+the request stops rather than running without your rules. Check that the file
+is readable, at most 32 KiB and not a symlink. An unreadable generated briefing
+or decision digest produces a warning and is skipped. Customized legacy copies
+of `AGENTS.md` are preserved for review.
 
 **Install briefing** (option, default on). Regenerated at every start: Home Assistant version and installation type, how your configuration is split up (including whether `automations.yaml` is UI-managed), your areas and floors by name, entity counts per domain, integrations and device stacks, and your custom components. It is rebuilt rather than appended to and capped at roughly 500 tokens, so it cannot grow. It is produced by the add-on, not the AI, and never contains `secrets.yaml` values, tokens, or your coordinates.
 
@@ -1001,7 +1069,7 @@ native tools. The bridge preserves supplied request metadata but does not invent
 a room/device identity. Native errors should be reported rather than retried
 through broader administrative tools.
 
-Local qualification uses the pinned OpenCode `2.1.4` process, the app's MCP
+Local qualification uses the pinned OpenCode `2.5.1` process, the app's MCP
 registration/forwarding code, and controlled HA/provider fixtures. It covers
 prompt consumption, resource discovery, fresh native context calls, required
 argument validation and read-only policy. Resource reads/cancellation also have
@@ -1024,14 +1092,25 @@ tools to inspect and transform that file before a whole-config dashboard write;
 never save a reconstruction from the preview. Files older than 24 hours are
 pruned on subsequent exports, and a container restart clears them.
 
-The app bundles **hab 1.10.0**, pinned to source
-`7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2`. `hab_run` accepts literal `args`
+The app bundles **HAB 1.12.1**, pinned to source
+`822acf9f8fedbc6bd00957132feabfb1988d24a1`. `hab_run` accepts literal `args`
 arrays and legacy `command` strings, uses native compact schemas by default,
 and preserves their payload/output contracts and schema identities. Search with
 `["schema","--index","--search","dashboard patch","--limit","10"]` and follow
 `next_offset` while `complete` is false. JSON is the default. The process-output bound is 16 MiB; the
 default deadline is 60 seconds, configurable up to 120. After a timeout or
 output-limit failure, inspect current state before retrying a mutation.
+
+For editor-managed scripts, HAB saves once, lets Home Assistant reload and
+checks activation for up to five seconds. `Script saved, activation unverified.`
+means the save succeeded. Verify the loaded configuration before taking further
+action; do not repeat the save or reload based on this warning.
+
+With the Full profile, use `guide apps` for documented ingress requests and
+`guide esphome` to select a Builder with `--esphome-app`. Both require the
+configured Home Assistant access token for live ingress. You can also inspect
+disabled entities, preview automatic entity IDs and review the impact of
+removing an integration. An undetermined impact is not a clean bill of health.
 
 Entity and device metadata can be edited through `entity update` / `device update`.
 These and area/floor/label updates support live `--plan` previews and separate
@@ -1075,12 +1154,11 @@ validity; HA has no atomic conditional save, so a final read/save race remains.
 Marketplace requires HA 2026.11+. CLI updates arrive
 through app updates; use dedicated ESPHome tools for long-running firmware work.
 
-OpenChamber is built from release `2.5.2`, source commit
-`c4919abc1e7a0a3beeaa126666487806bf79cfe0`. Its web package reports upstream
-version `2.5.2`; the immutable source identifies this release. Its client
+OpenChamber is built from release `2.10.0`, source commit
+`1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e`. Its client
 dependencies are independent of the app's backend pin.
 
-This release adds the upstream Work sidebar, server-backed drafts, session
+The web interface includes the upstream Work sidebar, server-backed drafts, session
 mentions, worktree archiving and folder-trust prompts. Archiving removes the
 worktree directory while retaining its branch, sessions and uncommitted changes
 for restoration; review and approve it like other filesystem changes.

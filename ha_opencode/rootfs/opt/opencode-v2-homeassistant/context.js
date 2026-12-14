@@ -1,14 +1,16 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
+import { constants as osConstants } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { Plugin } from "@opencode/plugin";
 
 export const CONTEXT_PLUGIN_ID = "homeassistant.context";
 export const CONTEXT_MARKER = "<!-- ha-opencode-managed-context -->";
 export const MAX_SOURCE_BYTES = 32 * 1024;
 export const MAX_CONTEXT_BYTES = 96 * 1024;
-const OPTIONAL = new Set([
-  "/data/context/home-briefing.md", "/data/context/decision-notes.md", "/homeassistant/AGENTS.local.md",
-]);
+const GENERATED = new Set(["/data/context/home-briefing.md", "/data/context/decision-notes.md"]);
+const OPTIONAL = new Set([...GENERATED, "/homeassistant/AGENTS.local.md"]);
+const TRANSIENT = new Set(["EAGAIN", "EBUSY", "EINTR", "ESTALE"]);
 const SOURCES = new Set([
   ...OPTIONAL,
   "/opt/opencode-v2-homeassistant/WORKSPACE.md",
@@ -21,21 +23,37 @@ const SOURCES = new Set([
   "/opt/ha-mcp-server/USER_HOOKS.md",
 ]);
 
-export async function readContextSource(path) {
-  let file;
+async function readOnce(path, openFile) {
+  // A blocking open could hang on a FIFO before stat can reject it.
+  const file = await openFile(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    if (!(await file.stat()).isFile()) throw new Error("Invalid context source");
+    if (!(await file.stat()).isFile()) throw Object.assign(new Error(), { code: "EINVAL" });
     const buffer = Buffer.alloc(MAX_SOURCE_BYTES + 1);
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > MAX_SOURCE_BYTES) throw new Error("Context source exceeds its size limit");
+    if (bytesRead > MAX_SOURCE_BYTES) throw Object.assign(new Error(), { code: "EFBIG" });
     return buffer.subarray(0, bytesRead).toString("utf8").trim();
-  } catch (error) {
-    if (error.code === "ENOENT" && OPTIONAL.has(path)) return "";
-    // File-system errors can contain data from outside this bounded allowlist.
-    throw new Error(`Home Assistant context source unavailable: ${path}`);
   } finally {
-    await file?.close();
+    await file.close();
+  }
+}
+
+export async function readContextSource(path, openFile = open) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await readOnce(path, openFile);
+    } catch (error) {
+      if (error.code === "ENOENT" && OPTIONAL.has(path)) return "";
+      if (TRANSIENT.has(error.code) && attempt < 2) {
+        await delay(40 * (attempt + 1));
+        continue;
+      }
+      // Never expose raw filesystem errors or silently omit standing instructions.
+      const code = Object.hasOwn(osConstants.errno, error.code) ? error.code : "UNKNOWN";
+      const message = `Home Assistant context source unavailable: ${path} (${code})`;
+      if (!GENERATED.has(path)) throw new Error(message);
+      console.warn(message);
+      return "";
+    }
   }
 }
 

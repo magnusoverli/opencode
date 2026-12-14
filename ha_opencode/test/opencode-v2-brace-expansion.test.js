@@ -12,9 +12,9 @@ test("the patched minimatch and glob pair shares a compatible brace-expansion", 
   // Upgrade glob alongside minimatch: glob 10/13 depend on APIs removed in
   // minimatch 11. Do not fix this by overriding brace-expansion alone; that
   // previously broke older minimatch's CommonJS default-export assumption.
-  const fromRimraf = createRequire(require.resolve("rimraf"));
-  const fromGlob = createRequire(fromRimraf.resolve("glob"));
-  assert.equal(fromGlob("minimatch/package.json").version, "11.0.9");
+  const fromUtil = createRequire(new URL("./node_modules/@opencode/util/package.json", packageJsonUrl));
+  const fromGlob = createRequire(fromUtil.resolve("glob"));
+  assert.equal(fromGlob("minimatch/package.json").version, "11.0.13");
   assert.deepEqual(fromGlob("minimatch").braceExpand("file-{a,b}.txt"), ["file-a.txt", "file-b.txt"]);
   assert.equal(fromGlob.resolve("minimatch"), require.resolve("minimatch"));
 });

@@ -206,14 +206,16 @@ remains unavailable, report the limitation rather than working around it.
 
 ### 3. hab CLI (Home Assistant Builder)
 
-**HAB 1.10.0 is the administration CLI.** Use `hab_run` when advertised by the
-full MCP profile: the sidecar supplies credentials; do not use shell HAB,
-`auth login` or self-update. For dashboard/helper reads covered by
+**HAB 1.12.1 is the administration CLI.** Use `hab_run` when advertised by the
+full MCP profile: the sidecar targets this installation; do not use shell HAB,
+`auth`, `--context` or self-update. For dashboard/helper reads covered by
 `hab_run_read_only`, prefer that narrower tool. If only the read-only tool is
 permitted, do not switch to `hab_run` to get around its limits.
 
-Use `guide apps` for Supervisor app lifecycle, options, logs, protection and
-repositories. Use `guide management` for host/OS, networking, mounts, users,
+Use `guide apps` for Supervisor apps and `app request` for documented app-specific
+ingress APIs (HTTP/WebSocket). Prefer guarded tools where available. Use
+`guide esphome` for Device Builder selection (`--esphome-app`).
+Use `guide management` for host/OS, networking, mounts, users,
 integration credentials and flows, backup transfers, instance settings, Assist,
 statistics and media. Use `guide operations` for health, diagnostics and recovery.
 For any other task, `guide list` and the exact command schema are the reference;
@@ -221,10 +223,11 @@ see `/opt/ha-mcp-server/INSTRUCTIONS.md` → **HAB task routing**. A family in t
 catalog does not mean this installation or the current user can run it.
 
 Prefer `hab_run(args=[...])` over quoted command strings. The gateway uses JSON.
-Start with `args=["schema"]` for compact discovery; use
+For known commands go straight to the leaf, e.g. `args=["schema","entity","update"]`.
+Otherwise use `args=["schema"]` for compact discovery or
 `args=["schema","--index","--search","dashboard patch","--limit","10"]` to
-find commands, following `next_offset` while `complete` is false. Request the exact
-command's native compact schema; payload/output contracts and schema IDs are retained.
+find commands. Follow `next_offset` only if more matches are needed. Reuse the
+exact compact contract within this task; re-read live values before writing.
 Load one `guide` topic when useful. Use specific filters and
 `--brief`/`--count`/`--limit` when supported. Schema side-effect labels and `--plan`
 are advisory, not proof of permission, a live diff or complete validation.
@@ -232,7 +235,11 @@ An entity/device/area/floor/label `update --plan` reads live metadata;
 review `changes` before approval. Omitted fields stay; empty values clear supported
 overrides; labels/aliases replace collections. Registry plans have no revision lock.
 Check `saved` and `verified`; metadata verification does not prove runtime activation.
-`entity update --entity-id` preserves `unique_id` but rewrites no references and
+For missing entities check `entity get` or filtered `entity list --include-disabled`.
+Before integration removal inspect `integration delete --plan` and require
+`impact.status: determined`. `entity update --main-entity` inherits the device's
+name and area. An explicit `--entity-id` or `--automatic-entity-id` changes
+the registry ID only: it preserves `unique_id` but rewrites no references and
 does not verify history/statistics migration. Use zigporter for cascade renames,
 with template review. Load `guide registry` for metadata edits.
 Copy `short_id` from discovery only for supported hab selectors; never shorten

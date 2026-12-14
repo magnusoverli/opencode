@@ -16,19 +16,41 @@ function fixture(t) {
   fs.mkdirSync(path.dirname(mobile), { recursive: true });
   fs.mkdirSync(path.join(root, 'packages/ui/src/components/auth'), { recursive: true });
   fs.mkdirSync(path.join(root, 'packages/ui/src/lib'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'packages/ui/src/hooks'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'packages/ui/src/hooks/useRouter.ts'),
+    '  const initializedRef = React.useRef(false);\n        await applyRouteState(request.route, request.handoff, request.initial);\n');
   fs.writeFileSync(desktop, 'import App from "./App";\n            <App apis={runtimeAPIs} />\n');
   fs.writeFileSync(mobile, 'import { MobileApp } from "./MobileApp";\n  const app = <FireworksProvider><MobileApp apis={resolvedApis} /></FireworksProvider>;\n');
-  return { root, desktop, mobile };
+  const auth = path.join(root, 'packages/ui/src/components/auth/SessionAuthGate.tsx');
+  fs.writeFileSync(auth, "  if (state === 'locked') {\n    return (\n      <AuthShell>\n        <Login />\n      </AuthShell>\n    );\n  }\n\n  if (!homeChecked) return <Loading />;");
+  return { root, desktop, mobile, auth };
 }
 
 test('installs the recovery gate on desktop and mobile browser, not native connect flows', t => {
-  const { root, desktop, mobile } = fixture(t);
+  const { root, desktop, mobile, auth } = fixture(t);
   patchWorkspaceRecovery(root);
+  assert.match(fs.readFileSync(auth, 'utf8'), /<IngressLoginGate>\s*<Login \/>\s*<\/IngressLoginGate>/);
   assert.match(fs.readFileSync(desktop, 'utf8'), /<WorkspaceRecoveryGate><App/);
   const updated = fs.readFileSync(mobile, 'utf8');
   assert.match(updated, /<FireworksProvider><MobileApp apis=\{resolvedApis\} \/><\/FireworksProvider>/);
   assert.match(updated, /isNativeShell \? mobileApp : <WorkspaceRecoveryGate>\{mobileApp\}/);
   assert.throws(() => patchWorkspaceRecovery(root), /Unexpected workspace recovery source/);
+});
+
+test('only an independently rejected ingress probe establishes expiry (#249)', async () => {
+  const { probeIngress } = await helper;
+  for (const [status, expected] of [[200, 'available'], [401, 'expired'], [403, 'unknown'], [502, 'unknown']]) {
+    let request;
+    assert.equal(await probeIngress('/api/hassio_ingress/fixture', async (url, init) => {
+      request = { url, init };
+      return new Response(null, { status });
+    }), expected);
+    assert.equal(request.url, '/api/hassio_ingress/fixture/__openchamber_ingress_runtime.js');
+    assert.equal(request.init.method, 'HEAD');
+    assert.equal(request.init.cache, 'no-store');
+    assert.equal(request.init.redirect, 'error');
+  }
+  assert.equal(await probeIngress('/api/hassio_ingress/fixture', async () => { throw new Error(); }), 'unknown');
 });
 
 test('source drift fails before writing any files', t => {

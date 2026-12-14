@@ -41,11 +41,12 @@ function patchProviderSignin(root) {
   if (source.split(before).length !== 2 || source.includes("ha-openai-signin-guidance")) {
     throw new Error("Unexpected preview provider sign-in source");
   }
-  const connectBefore = `      const { data } = await sdk().integration.oauth.connect({`;
+  const connectBefore = `      const { data } = directory && nodeIdOfLocation(directory) ? await startMachineSignIn(directory, integrationId, method.id, answer) : await sdk().integration.oauth.connect({`;
   if (source.split(connectBefore).length !== 2) throw new Error("Unexpected preview OAuth connection source");
   if (source.split(handoffBefore).length !== 2) throw new Error("Unexpected preview OAuth link source");
   const connectAfter = `      // Plugin listing can race integration publication on cold startup.
       // Wait for the SAME scoped integration before starting one authorization.
+      if (directory && nodeIdOfLocation(directory)) throw new Error('Remote Machines are disabled in Home Assistant.');
       const client = sdk();
       ${activationSteps}
       const { data } = await client.integration.oauth.connect({`;

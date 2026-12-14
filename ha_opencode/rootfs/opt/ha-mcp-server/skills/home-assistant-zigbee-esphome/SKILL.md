@@ -61,7 +61,7 @@ credentials and never opens interactive setup or loads a project `.env`.
 
 ## Renaming — the thing zigporter is for
 
-`hab entity rename` changes the **friendly name**, not the entity ID. hab 1.8.0
+`hab entity rename` changes the **friendly name**, not the entity ID. HAB
 also offers `entity update` and `device update` for verified registry metadata
 edits. Use `hab_run(args=["schema","entity","update"])` / `guide registry` for
 the exact contract. Preview with `--plan`, review the live `changes`, and apply
@@ -71,7 +71,11 @@ its entities. Check `saved` / `verified` or `error.details.result`; uncertain sa
 must not be retried blindly. Metadata verification is not runtime activation;
 enabling may need an approved reload/restart. Registry plans have no revision lock.
 
-`hab entity update --entity-id` changes an ID within its domain and preserves
+`entity update --main-entity` uses the device name and area, clearing an area
+override (Core 2026.11+). `--automatic-entity-id` asks Core for a new ID. Preview
+name/area and ID together only on 2026.12+; on 2026.11 save and verify the
+approved metadata first and preview the ID separately. Check `new_entity_id`.
+Either an automatic ID or explicit `--entity-id` stays within the domain and preserves
 `unique_id`, but **does not rewrite references**. Related items are not exhaustive:
 dashboards, templates and dynamic references need separate review. History and
 statistics migration is handled by HA and is not verified or repaired by hab;
@@ -152,9 +156,23 @@ cleanup, and online rename; use `esphome_logs` for bounded logs and
 not interactive browser Web Serial. Open the receiver's pairing window in the
 Device Builder UI first; MCP does not open that connection-scoped lease.
 
-Do not use the broken HAB legacy source commands (`config-read`,
-`config-write`, `config-patch`, `create`, or `info`) against Device Builder
-2026.6 and newer.
+HAB 1.12 uses the Device Builder API, not the legacy dashboard. When a specific
+Builder is needed, discover installed slugs with `app list --search esphome`
+via `hab_run`. Automatic selection tries running stable, beta, dev, community
+in order. For explicit selection repeat the slug and exact `configuration`
+filename (no `path` field or saved device assumptions):
+
+```
+hab_run(args=["esphome","list","--esphome-app","5c53de3b_esphome-dev"])
+hab_run(args=["esphome","troubleshoot","kitchen.yaml","--esphome-app","5c53de3b_esphome-dev"])
+```
+
+The selector does not retarget native MCP tools. Confirm the same Builder
+before switching tools; never bypass source redaction or guarded edits with
+raw HAB reads/writes. HAB validation reports line, column and component.
+Use board IDs rather than deprecated `--platform` on create. Builds/uploads
+are server jobs: a CLI timeout does not cancel them. Check status on the
+same Builder before retrying.
 
 For an unavailable ESPHome device, run
 `esphome_troubleshoot(action="connectivity")` and interpret DNS, mDNS, and ping

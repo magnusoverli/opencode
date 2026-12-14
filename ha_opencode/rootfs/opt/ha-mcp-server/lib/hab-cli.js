@@ -1,6 +1,6 @@
 import { createCommandOutputContent } from "./command-output.js";
 
-// Full recursive schemas can exceed 7 MB. Bound subprocess memory
+// Full recursive schemas can exceed 10 MB. Bound subprocess memory
 // independently from the much smaller model-facing preview/artifact threshold.
 export const HAB_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
@@ -72,6 +72,9 @@ export function prepareHabRequest({ command, args, timeout_seconds = 60 } = {}) 
 
   // Resolve the actual command after global flags, before enforcing app-owned
   // auth/update policy. String-prefix checks can be bypassed by '--json auth'.
+  if (values.some(value => /^--context(?:=|$)/.test(value))) {
+    throw new Error("HAB contexts are for standalone logins. The gateway targets this Home Assistant installation.");
+  }
   let index = 0;
   while (index < values.length && values[index].startsWith("-")) {
     const flag = values[index++];
@@ -109,7 +112,41 @@ export function prepareHabRequest({ command, args, timeout_seconds = 60 } = {}) 
   }
   if (!values.some((value) => /^--(?:json|text)(?:=|$)/.test(value))) argv.unshift("--json");
   argv.unshift("--skip-update-check");
-  return { argv, root, schemaDepth, timeoutMs: timeout_seconds * 1000 };
+  const ingress = ingressRoute(root, values.slice(index + 1));
+  return { argv, root, schemaDepth, ingress, timeoutMs: timeout_seconds * 1000 };
+}
+
+// Only these families need Core's direct WebSocket and ingress routes. App
+// request previews are entirely local; other --plan commands can make live reads.
+function ingressRoute(root, args) {
+  const app = ["app", "apps", "addon"].includes(root);
+  if (!app && root !== "esphome") return false;
+  let command, plan = false, dryRun = false;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") break;
+    if (["--config", "--method", "-X", "--header", "-H", "--data", "-d", "--send",
+      "--listen", "--count", "--timeout", "--esphome-app", "--device"].includes(arg)) { i++; continue; }
+    if (!arg.startsWith("-")) command ??= arg;
+    if (["--help", "-h", "--help=true"].includes(arg)) return false;
+    if (/^--plan(?:=|$)/.test(arg)) plan = !/=(false|0|f)$/i.test(arg);
+    if (/^--dry-run(?:=|$)/.test(arg)) dryRun = !/=(false|0|f)$/i.test(arg);
+  }
+  return app ? command === "request" && !plan && !dryRun : Boolean(command);
+}
+
+export async function habEnvironment(request, { supervisorUrl, supervisorToken, accessToken, discoverCoreUrl }) {
+  // Never inherit shell login/context or fixed Builder settings: a fixed URL
+  // bypasses discovery and conflicts with --esphome-app in HAB 1.12.
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("HAB_") || key === "HA_ACCESS_TOKEN" || key === "SUPERVISOR_TOKEN") delete env[key];
+  }
+  if (!request.ingress) {
+    return { ...env, SUPERVISOR_TOKEN: supervisorToken, HAB_URL: `${supervisorUrl}/core`, HAB_TOKEN: supervisorToken };
+  }
+  if (!accessToken) throw new Error("HAB app ingress and ESPHome require a long-lived access token configured in the add-on's access_token option.");
+  return { ...env, HAB_URL: await discoverCoreUrl(), HAB_TOKEN: accessToken };
 }
 
 const pick = (value, keys) => Object.fromEntries(keys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]]));

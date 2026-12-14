@@ -11,6 +11,14 @@ const load = (file) => import(pathToFileURL(path.join(source, "packages/web/buil
 const { createHmrStateRuntime } = await load("hmr-state-runtime.js");
 const { createOpenCodeAuthStateRuntime } = await load("auth-state-runtime.js");
 
+test("app policy blocks Machines and remote files while keeping normal client pairing", async () => {
+  const policy = await load("../enterprise-mode.js");
+  assert.equal(policy.areRemoteMachinesBlocked(), true);
+  assert.equal(policy.areRemoteMachineFilesBlocked(), true);
+  assert.equal(policy.areDevicesBlocked(), false);
+  assert.equal(policy.publicEnterprisePolicy().remoteMachines, false);
+});
+
 test("managed backend uses the process-private credential without exporting it to child environments", async (t) => {
   const key = Symbol.for("ha.openchamber.credential");
   const previous = globalThis[key];

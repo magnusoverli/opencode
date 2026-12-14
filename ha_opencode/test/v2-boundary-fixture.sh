@@ -191,6 +191,10 @@ fi
 OPENCODE_V2_SELF_TEST_RUNTIME_ROOT="${RUNTIME_ROOT}" \
 OPENCODE_V2_SELF_TEST_BASE_URL="http://127.0.0.1:${SERVER_PORT}" \
     /usr/local/bin/opencode-v2-self-test --quiet
+if grep -E 'mcp pool ignored:.*server=homeassistant(_native)?([[:space:]]|$)' "${BOUNDARY_ROOT}/v2.log" >/dev/null; then
+    echo "Managed MCP tried an incompatible shared connection" >&2
+    exit 1
+fi
 if cat "/proc/${SECURE_PID}/environ" >/dev/null 2>&1; then
     echo "The activated root V2 server environment remains inspectable" >&2
     exit 1

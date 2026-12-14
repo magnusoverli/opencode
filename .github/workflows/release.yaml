@@ -32,8 +32,10 @@ jobs:
         run: |
           VERSION="${{ github.ref_name }}"
           VERSION="${VERSION#v}"
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          {
+            echo "version=${VERSION}"
+            echo "tag=${{ github.ref_name }}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Verify the tag was cut from main
         env:
@@ -149,9 +151,11 @@ jobs:
             echo "::warning::No '## ${VERSION}' section found in ha_opencode/CHANGELOG.md — the release body will be empty."
           fi
 
-          echo "content<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGELOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          {
+            echo "content<<EOF"
+            echo "$CHANGELOG"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Package the matching optional HA companion
         run: python3 scripts/package-ha-assist.py "${RUNNER_TEMP}/opencode-assist.zip" --channel stable

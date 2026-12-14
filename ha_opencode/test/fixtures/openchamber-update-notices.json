@@ -1,7 +1,9 @@
 {
-  "revision": "30c70496a5ca0105e04e60a783964576973edc8f",
+  "revision": "1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e",
   "source": "packages/ui/src/lib/i18n/messages/*.ts: opencodeUpdate.toast.available.manualDescription",
   "messages": {
+    "gl": "Versión {version} dispoñible. Actualiza OpenCode da mesma forma en que o instalaches e despois reinicia OpenChamber.",
+    "it": "Versione {version} disponibile. Aggiorna OpenCode come l'hai installato, poi riavvia OpenChamber.",
     "ar": "الإصدار {version} متاح. حدّث OpenCode بالطريقة التي ثبّته بها، ثم أعد تشغيل OpenChamber.",
     "he": "גרסה {version} זמינה. יש לעדכן את OpenCode באותה דרך שבה הותקן, ואז להפעיל מחדש את OpenChamber.",
     "nl": "Versie {version} beschikbaar. Werk OpenCode bij op de manier waarop u het hebt geïnstalleerd en herstart daarna OpenChamber.",

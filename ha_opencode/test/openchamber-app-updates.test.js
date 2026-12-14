@@ -17,7 +17,7 @@ function fixture(t, newline = "\n") {
   const originals = new Map();
   for (const [locale, before] of Object.entries(upstream.messages)) {
     // The pinned preview uses both key/value quoting styles.
-    const quote = ["uk", "es", "pt-BR"].includes(locale) ? '"' : "'";
+    const quote = ["uk", "es", "pt-BR", "gl", "it"].includes(locale) ? '"' : "'";
     const source = [
       "const dictionary = {",
       "  'unrelated': 'Keep this text and formatting.',",
@@ -38,15 +38,15 @@ function assertUnchanged(originals) {
 }
 
 for (const newline of ["\n", "\r\n"]) {
-  test(`patches only the notice value in all 15 locales (${JSON.stringify(newline)})`, (t) => {
+  test(`patches only the notice value in all 17 locales (${JSON.stringify(newline)})`, (t) => {
     const { root, originals } = fixture(t, newline);
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(upstream.messages).sort());
-    assert.equal(patchAppUpdates(root), 15);
+    assert.equal(patchAppUpdates(root), 17);
     for (const [target, original] of originals) {
       const locale = path.basename(target, ".ts");
       const before = upstream.messages[locale];
       const after = messages[locale][1];
-      const quote = ["uk", "es", "pt-BR"].includes(locale) ? '"' : "'";
+      const quote = ["uk", "es", "pt-BR", "gl", "it"].includes(locale) ? '"' : "'";
       const source = fs.readFileSync(target, "utf8");
       assert.equal(source, original.replace(`${quote}${before}${quote}`, JSON.stringify(after)));
       assert.equal((after.match(/\{version\}/g) || []).length, 1);
@@ -139,6 +139,6 @@ test("Docker applies the notice source patch before building the frontend", () =
     "Refresh the independent notice fixture when changing the preview pin");
   const patch = dockerfile.indexOf("RUN node /tmp/patch-app-updates.cjs /opt/openchamber-preview");
   assert.ok(patch > dockerfile.indexOf('git checkout --detach FETCH_HEAD'));
-  assert.ok(patch < dockerfile.indexOf("bun run --cwd packages/web build"));
+  assert.ok(patch < dockerfile.indexOf("bun run vite build"));
   assert.match(dockerfile, /COPY rootfs\/opt\/openchamber\/patch-app-updates.cjs \/tmp\/patch-app-updates.cjs/);
 });

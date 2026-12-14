@@ -6,6 +6,30 @@ import { createHmac, randomBytes } from "node:crypto";
 import { sensitiveOption, redactOptions, inspectOptionStates, optionDiff } from "./supervisor-option-view.js";
 
 const object = value => value && typeof value === "object" && !Array.isArray(value);
+
+// Only export Supervisor's declared port numbers. Options, descriptions and
+// dynamic listeners can contain private data or describe a different binding.
+function declaredNetwork(info) {
+  const host_network = typeof info.host_network === "boolean" ? info.host_network : null;
+  if (!object(info.network)) return { host_network, mappings: null, complete: false };
+  const mappings = [];
+  let complete = true;
+  let examined = 0;
+  for (const key in info.network) {
+    if (!Object.hasOwn(info.network, key)) continue;
+    if (++examined > 64) { complete = false; break; }
+    const match = /^([1-9]\d{0,4})(?:\/(tcp|udp))?$/.exec(key);
+    const port = info.network[key];
+    if (!match || Number(match[1]) > 65535 ||
+        (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535))) {
+      complete = false;
+      continue;
+    }
+    mappings.push({ container_port: Number(match[1]), protocol: match[2] ?? "tcp", host_port: port });
+  }
+  return { host_network, mappings, complete };
+}
+
 function canonical(value, depth = 0) {
   if (depth > 32) throw new Error("App options exceed the supported nesting bound.");
   if (Array.isArray(value)) return value.map(item => canonical(item, depth + 1));
@@ -64,9 +88,10 @@ export function createSupervisorAppManager({ apps, selfSlug, now = Date.now } = 
   async function inspect(value) {
     const info = await read(value);
     return { slug: value, name: appName(info), state: info.state, version: info.version, revision: revision(info), options: redactOptions(info.options, info.schema),
+      declared_network: declaredNetwork(info),
       option_keys: (info.schema ?? []).slice(0, 256).map(node => node.name),
       option_states: inspectOptionStates(info.options, info.schema),
-      note: "Only schema-constrained standard log_level strings are visible. Other strings and composite array values are withheld; option_states distinguishes unset from withheld. Omitted fields are preserved; credentials, arrays and deletions require manual editing." };
+      note: "Declared port mappings do not prove active listener ownership. Dynamic bindings may be absent. Only schema-constrained standard log_level strings are visible. Other strings and composite array values are withheld; option_states distinguishes unset from withheld. Omitted fields are preserved; credentials, arrays and deletions require manual editing." };
   }
   function appName(info) {
     return typeof info.name === "string" && info.name.trim()

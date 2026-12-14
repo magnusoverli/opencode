@@ -17,10 +17,10 @@ async function fixture(t) {
   return path;
 }
 
-test("all locked glob/minimatch instances use the reviewed security fixes", () => {
+test("all locked runtime overrides use the reviewed security fixes", () => {
   const manifest = JSON.parse(fs.readFileSync(new URL("package.json", root)));
   const lock = JSON.parse(fs.readFileSync(new URL("package-lock.json", root)));
-  const pins = { glob: "14.0.6", minimatch: "11.0.9" };
+  const pins = { "cross-spawn": "7.1.2", glob: "14.0.6", minimatch: "11.0.13", "node-gyp": "13.2.0", tar: "8.1.8" };
   for (const [name, version] of Object.entries(pins)) {
     assert.equal(manifest.overrides[name], version);
     const entries = Object.entries(lock.packages).filter(([path]) => path.endsWith(`/node_modules/${name}`) || path === `node_modules/${name}`);
@@ -69,6 +69,15 @@ test("npm workspace discovery and package packing work with the patched matching
   assert.deepEqual(files.sort(), ["lib/index.js", "package.json"]);
   const tarball = await require("pacote").tarball(packRoot, { Arborist, cache: join(path, "cache"), ignoreScripts: true });
   assert.ok(tarball.length > 0);
+  const archive = join(path, "fixture.tgz");
+  const extracted = join(path, "extracted");
+  await writeFile(archive, tarball);
+  await require("pacote").extract(archive, extracted, { cache: join(path, "cache"), ignoreScripts: true });
+  assert.equal(fs.readFileSync(join(extracted, "lib/index.js"), "utf8"), "export default 1;");
+  assert.equal(fs.existsSync(join(extracted, "lib/private.txt")), false);
+  await assert.rejects(require("pacote").extract(archive, join(path, "wrong-integrity"), {
+    integrity: `sha512-${Buffer.alloc(64).toString("base64")}`, ignoreScripts: true,
+  }), { code: "EINTEGRITY" });
   const cacache = require("cacache");
   const cache = join(path, "cache");
   await cacache.put(cache, "matching-fixture", "fixture bytes");
@@ -85,12 +94,11 @@ test("TUF delegated paths retain their per-segment matching boundary", () => {
   assert.equal(role.isDelegatedPath("packages/nested/example.tgz"), false);
 });
 
-test("rimraf glob expansion deletes only selected fixture files", async t => {
+test("runtime glob expansion selects only matching fixture files", async t => {
   const path = await fixture(t);
   for (const file of ["remove-a.tmp", "remove-b.tmp", "keep.txt"]) await writeFile(join(path, file), "fixture");
-  const { rimraf } = require("rimraf");
-  assert.equal(await rimraf(join(path, "remove-*.tmp"), { glob: true }), true);
-  assert.deepEqual(fs.readdirSync(path), ["keep.txt"]);
+  const { glob } = require("glob");
+  assert.deepEqual((await glob("remove-*.tmp", { cwd: path })).sort(), ["remove-a.tmp", "remove-b.tmp"]);
 });
 
 test("glob cancellation stops recursive reads after the first aborted directory read", async t => {

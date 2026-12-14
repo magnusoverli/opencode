@@ -101,7 +101,10 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Run target-native V2 boundary fixture
+        id: boundary
         uses: docker/build-push-action@v7
+        env:
+          BUILDKIT_PROGRESS: plain
         with:
           context: ha_opencode
           file: ha_opencode/Dockerfile
@@ -118,7 +121,16 @@ jobs:
             OPENCODE_V2_VERSION=${{ steps.stable_build_args.outputs.opencode_v2_version }}
             OPENCHAMBER_VERSION=${{ steps.stable_build_args.outputs.openchamber_version }}
             OPENCHAMBER_REVISION=${{ steps.stable_build_args.outputs.openchamber_revision }}
-          cache-from: type=gha,scope=${{ env.IMAGE_NAME }}-${{ matrix.ha_arch }}
+          cache-from: |
+            type=gha,scope=${{ env.IMAGE_NAME }}-${{ matrix.ha_arch }}
+            type=gha,scope=ha-opencode-stable-check-${{ matrix.ha_arch }}
+
+      - name: Report build and test timings
+        if: ${{ !cancelled() && steps.boundary.outcome != 'skipped' }}
+        continue-on-error: true
+        env:
+          BUILD_REF: ${{ fromJSON(steps.boundary.outputs.metadata || '{}')['buildx.build.ref'] }}
+        run: node ha_opencode/ci/build-summary.mjs "${{ matrix.platform }}"
 
       - name: Verify real PID-1 quarantine expiry before services
         run: python3 ha_opencode/test/v2-cache-startup-fixture.py "ha-opencode-stable-startup:${{ matrix.ha_arch }}"
@@ -148,8 +160,9 @@ jobs:
             OPENCODE_V2_VERSION=${{ steps.stable_build_args.outputs.opencode_v2_version }}
             OPENCHAMBER_VERSION=${{ steps.stable_build_args.outputs.openchamber_version }}
             OPENCHAMBER_REVISION=${{ steps.stable_build_args.outputs.openchamber_revision }}
-          cache-from: type=gha,scope=${{ env.IMAGE_NAME }}-${{ matrix.ha_arch }}
-          cache-to: type=gha,mode=max,scope=${{ env.IMAGE_NAME }}-${{ matrix.ha_arch }}
+          cache-from: |
+            type=gha,scope=${{ env.IMAGE_NAME }}-${{ matrix.ha_arch }}
+            type=gha,scope=ha-opencode-stable-check-${{ matrix.ha_arch }}
           labels: |
             io.hass.arch=${{ matrix.ha_arch }}
             io.hass.version=${{ steps.version.outputs.version }}

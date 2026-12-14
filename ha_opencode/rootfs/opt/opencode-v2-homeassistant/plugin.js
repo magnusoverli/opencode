@@ -161,6 +161,9 @@ export function createServerConfig(options, callerSecret, endpoint = options.end
     url: endpoint,
     headers: { Authorization: `Bearer ${requireCallerSecret(callerSecret)}` },
     oauth: false,
+    // Both managed routes use per-client sessions. The shared pool requires
+    // MCP 2026-07-28 and would initialize again after negotiating 2025-11-25.
+    pool: false,
     disabled: false,
     codemode: options.codemode ?? false,
     timeout: { ...options.timeouts },

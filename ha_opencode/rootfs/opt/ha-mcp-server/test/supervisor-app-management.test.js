@@ -21,6 +21,42 @@ function fixture() {
 }
 
 describe("Supervisor app previews and verified application", () => {
+  it("shows declared host ports without revealing arbitrary app data or claiming ownership (#242)", async () => {
+    const f = fixture();
+    f.change(info => {
+      info.host_network = false;
+      info.network = { "8080/tcp": 3001, "53/udp": 5353, "8443": null };
+      info.network_description = { "8080/tcp": "PRIVATE" };
+      info.options.services = ["PRIVATE"];
+    });
+    const result = await f.manager.inspect("other");
+    expect(result.declared_network).toEqual({ host_network: false, complete: true, mappings: [
+      { container_port: 8443, protocol: "tcp", host_port: null },
+      { container_port: 8080, protocol: "tcp", host_port: 3001 },
+      { container_port: 53, protocol: "udp", host_port: 5353 },
+    ] });
+    expect(result.options.services).toBe("<withheld>");
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    expect(result.note).toContain("do not prove active listener ownership");
+    expect(f.apps.info).toHaveBeenCalledTimes(1);
+    expect(f.apps.setOptions).not.toHaveBeenCalled();
+  });
+  it("distinguishes unavailable, empty, malformed and truncated port inventories", async () => {
+    const f = fixture();
+    const read = async () => (await f.manager.inspect("other")).declared_network;
+    expect(await read()).toEqual({ host_network: null, mappings: null, complete: false });
+    f.change(info => { info.host_network = true; info.network = {}; });
+    expect(await read()).toEqual({ host_network: true, mappings: [], complete: true });
+    f.change(info => {
+      info.host_network = "PRIVATE";
+      info.network = { "22/tcp": 0, "443/tcp": "PRIVATE", "65536/udp": 1, PRIVATE: 443, "80": 65536 };
+    });
+    expect(await read()).toEqual({ host_network: null, mappings: [], complete: false });
+    f.change(info => { info.network = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [i + 1, i + 1])); });
+    const limited = await read();
+    expect(limited.mappings).toHaveLength(64);
+    expect(limited.complete).toBe(false);
+  });
   it("reports names and explicit unset/withheld states with narrowly visible log levels", async () => {
     const f = fixture();
     f.change(info => {

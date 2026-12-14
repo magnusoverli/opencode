@@ -83,7 +83,11 @@ test("pinned V2 routes generated custom-provider and PPQ selections to controlle
         options: { baseURL: `http://127.0.0.1:${custom.address().port}/v1` },
         models: { coding: { id: "upstream/legacy-coder", tool_call: true,
           modalities: { input: ["text"], output: ["text"] }, limit: { context: 32000, output: 1000 } } },
-      } }, providers: { fixture: {
+      } }, providers: { "lan-ollama": {
+        name: "LAN Ollama", package: "@opencode/ai/providers/openai-compatible",
+        settings: { baseURL: `http://127.0.0.1:${custom.address().port}/v1`, apiKey: "ollama" },
+        models: { qwen: { modelID: "qwen2.5:7b", name: "Qwen LAN" } },
+      }, fixture: {
         name: "Local test fixture", env: ["FIXTURE_API_KEY"],
         package: "@opencode/ai/providers/openai-compatible",
         settings: { baseURL: `http://127.0.0.1:${custom.address().port}/v1` },
@@ -160,6 +164,9 @@ test("pinned V2 routes generated custom-provider and PPQ selections to controlle
     await checkModelList();
     await run({ providerID: "legacy", id: "coding" });
     assert.ok(requests.some((entry) => entry.route === "custom" && entry.path === "/v1/chat/completions" && entry.body.model === "upstream/legacy-coder"));
+    await run({ providerID: "lan-ollama", id: "qwen" });
+    assert.ok(requests.some(entry => entry.route === "custom" && entry.path === "/v1/chat/completions"
+      && entry.body.model === "qwen2.5:7b" && entry.authorization === "Bearer ollama"));
     await run({ providerID: "ppq-private", id: "private/future-coder" });
     assert.ok(requests.some((entry) => entry.route === "ppq" && entry.path === "https://api.ppq.ai/private/v1/chat/completions"
       && entry.body.model === "future-coder" && entry.privateModel === "private/future-coder" && entry.authorization === `Bearer ${ppqKey}`));
@@ -176,7 +183,10 @@ test("pinned V2 routes generated custom-provider and PPQ selections to controlle
       let selected;
       for (let attempt = 0; attempt < 100; attempt++) {
         selected = await client.model.default({ location });
-        if (selected.data?.providerID === "ppq-private" && selected.data.id === id) return selected;
+        // During discovery the private fallback has the same ID but no pricing.
+        // A retired default should keep that fallback; a live model must replace it.
+        if (selected.data?.providerID === "ppq-private" && selected.data.id === id &&
+            (id === "private/retired-default" || !selected.data.name.includes("Unavailable"))) return selected;
         await sleep(50); // Location registries initialize asynchronously after restart.
       }
       assert.fail("private default did not become available in the location registry");

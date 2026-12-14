@@ -1,6 +1,6 @@
 # Pinned OpenChamber security dependencies
 
-The beta build uses OpenChamber 2.8.0 at the immutable revision in `build.yaml`.
+The beta build uses OpenChamber 2.10.0 at the immutable revision in `build.yaml`.
 `patch-security-dependencies.cjs` merges `security-overrides.json` into that
 checkout; `security.bun.lock` is its generated, committed Bun 1.4.5 lock.
 Both build-time and production installs use this lock with `--frozen-lockfile`.

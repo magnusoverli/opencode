@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -13,14 +13,17 @@ const require = createRequire("/opt/ha-mcp-server/package.json");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
 const { WebSocketServer } = require("ws");
-const rawSchema = await runCancellableExecFile("/usr/local/bin/hab", ["schema", "--json"], {
+const rawSchema = await runCancellableExecFile("/usr/local/bin/hab", ["--skip-update-check", "schema", "--json"], {
   timeoutMs: 30000, maxBuffer: HAB_MAX_OUTPUT_BYTES,
 });
 const schema = JSON.parse(rawSchema).data;
 
 // Validate the shipped argv examples against the actual pinned command tree,
 // without executing their mutations. This catches nonexistent commands/flags.
-const instructions = await readFile("/opt/ha-mcp-server/INSTRUCTIONS.md", "utf8");
+const skills = "/opt/ha-mcp-server/skills";
+const instructionFiles = ["/opt/ha-mcp-server/INSTRUCTIONS.md",
+  ...(await readdir(skills, { withFileTypes: true })).filter(item => item.isDirectory()).map(item => join(skills, item.name, "SKILL.md"))];
+const instructions = (await Promise.all(instructionFiles.map(file => readFile(file, "utf8")))).join("\n");
 let examples = 0;
 for (const match of instructions.matchAll(/^hab_run\(args=(\[.*\])\)$/gm)) {
   const args = JSON.parse(match[1]);
@@ -47,6 +50,13 @@ for (const match of instructions.matchAll(/^hab_run\(args=(\[.*\])\)$/gm)) {
 assert.ok(examples >= 20);
 
 const token = "hab-native-fixture-token";
+const coreToken = "hab-direct-fixture-token";
+const entry = { entry_id: "abcdef0123456789abcdef0123456789", domain: "fixture" };
+const ingressLookups = [];
+const checkIngress = req => {
+  assert.equal(req.headers.authorization, undefined);
+  assert.equal(req.headers.cookie, "ingress_session=fixture-session");
+};
 const violations = [];
 const template = `{{ states('sensor.alice_s_room') }} "quoted"`;
 const deviceId = "12345678aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -55,8 +65,9 @@ const labelId = "abcdef0123456789abcdef0123456789";
 const categoryId = "facefeedaaaaaaaaaaaaaaaaaaaaaaaa";
 const registries = {
   entity: [{ entity_id: "light.fixture", unique_id: "fixture-integration-id", device_id: deviceId,
-    name: "Original", icon: "mdi:lightbulb", device_class: null, area_id: null, labels: [],
-    aliases: ["Original alias"], categories: { automation: "keep_category" }, hidden_by: "user", disabled_by: "user" }],
+    name: "Original", original_name: "Lamp", icon: "mdi:lightbulb", device_class: null, area_id: null, labels: [],
+    aliases: ["Original alias"], categories: { automation: "keep_category" }, hidden_by: "user", disabled_by: "user" },
+    { entity_id: "sensor.disabled", config_entry_id: entry.entry_id, disabled_by: "integration", original_name: "Disabled" }],
   device: [deviceId, otherDeviceId].map((id) => ({ id, name: "Integration name", name_by_user: "Original device", area_id: "kitchen", labels: [], disabled_by: "user" })),
   area: [{ area_id: "kitchen", name: "Kitchen", floor_id: "ground", icon: "mdi:countertop", aliases: [], labels: [], picture: null, temperature_entity_id: null, humidity_entity_id: null },
     { area_id: "office", name: "Office", floor_id: "ground", icon: null, aliases: [], labels: [], picture: null, temperature_entity_id: null, humidity_entity_id: null }],
@@ -71,11 +82,29 @@ const states = () => [
 ];
 let registryWrites = 0, registrySaveMode = "normal", registryReadFailure = false, typedAction, holdStateRead;
 let rendered = false, responseRequested = false;
+let storedScript = { alias: "Original", mode: "single", sequence: [{ delay: "00:00:01" }] };
+let scriptSaves = 0, activationChecks = 0, activationUnavailable = false;
 const server = createServer(async (req, res) => {
+  if (req.url === "/api/hassio_ingress/fixture/api/stats") {
+    checkIngress(req);
+    assert.equal(req.method, "GET");
+    return res.writeHead(200, { "content-type": "application/json" }).end('{"ready":true}');
+  }
   if (req.headers.authorization !== `Bearer ${token}`) violations.push("Missing authenticated request");
+  if (req.url === "/core/api/config") {
+    return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ internal_url: `http://127.0.0.1:${server.address().port}` }));
+  }
+  if (req.url === "/core/api/states/sensor.disabled") return res.writeHead(404).end('{"message":"Entity not found."}');
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
+  if (req.url === "/core/api/config/script/config/fixture") {
+    if (req.method === "GET") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(storedScript));
+    assert.equal(req.method, "POST");
+    scriptSaves++;
+    storedScript = body;
+    return res.writeHead(200, { "content-type": "application/json" }).end('{"result":"ok"}');
+  }
   if (req.url === "/core/api/states") {
     const snapshot = states();
     const complete = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
@@ -116,13 +145,23 @@ const initialPatchDashboard = { title: "Keep dashboard", views: [{ title: "Keep 
 ] }] };
 let patchDashboard = structuredClone(initialPatchDashboard), saves = 0, saveMode = "normal";
 const websocket = new WebSocketServer({ server });
-websocket.on("connection", (socket) => {
-  socket.send(JSON.stringify({ type: "auth_required", ha_version: "2026.10.0" }));
+websocket.on("connection", (socket, req) => {
+  if (req.url === "/api/hassio_ingress/fixture/ws") {
+    checkIngress(req);
+    socket.send(JSON.stringify({ server_version: "1.0", requires_auth: false }));
+    socket.on("message", message => {
+      const { command, message_id, args } = JSON.parse(message);
+      assert.equal(command, "devices/troubleshoot");
+      socket.send(JSON.stringify({ message_id, result: { configuration: args.configuration, dns_resolved: true } }));
+    });
+    return;
+  }
+  socket.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.0" }));
   let authenticated = false;
   socket.on("message", (message) => {
     const data = JSON.parse(message);
     if (data.type === "auth") {
-      authenticated = data.access_token === token;
+      authenticated = data.access_token === (req.url === "/api/websocket" ? coreToken : token);
       if (!authenticated) violations.push("Invalid WS authentication");
       socket.send(JSON.stringify({ type: authenticated ? "auth_ok" : "auth_invalid" }));
       return;
@@ -131,6 +170,26 @@ websocket.on("connection", (socket) => {
     const reply = (result) => socket.send(JSON.stringify({ id: data.id, type: "result", success: true, result }));
     const reject = () => socket.send(JSON.stringify({ id: data.id, type: "result", success: false, error: { code: "fixture_rejection", message: "Synthetic registry failure" } }));
     if (data.type === "get_states") return reply(states());
+    if (data.type === "script/config") {
+      assert.equal(data.entity_id, "script.fixture");
+      activationChecks++;
+      if (activationUnavailable) return reject();
+      return reply({ config: storedScript });
+    }
+    if (data.type === "supervisor/api") {
+      assert.equal(req.url, "/api/websocket");
+      if (data.endpoint === "/ingress/session") return reply({ session: "fixture-session" });
+      ingressLookups.push(data.endpoint);
+      return reply({ version: "1.0", state: data.endpoint === "/addons/5c53de3b_esphome/info" ? "stopped" : "started",
+        ingress_entry: "/api/hassio_ingress/fixture" });
+    }
+    if (data.type === "config_entries/get_single") return reply({ config_entry: entry });
+    if (data.type === "config_entries/get") return reply([entry]);
+    if (data.type === "manifest/list") return reply([{ domain: "dependent", dependencies: ["fixture"] }]);
+    if (data.type === "config/entity_registry/get_automatic_entity_ids") {
+      assert.deepEqual(data.overrides, { "light.fixture": { name: "" } });
+      return reply({ "light.fixture": "light.automatic" });
+    }
     if (data.type === "search/related") return reply({ automation: ["automation.fixture"] });
     if (data.type === "trace/list") {
       assert.equal(data.item_id, "fixture-config-id", "Trace requests must use the config ID, not the entity object ID");
@@ -199,16 +258,35 @@ try {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: ["/opt/ha-mcp-server/index.js"],
     cwd: home, stderr: "pipe", env: { PATH: "/usr/local/bin:/usr/bin:/bin", HOME: home,
        SUPERVISOR_TOKEN: token, SUPERVISOR_BASE_URL: `http://127.0.0.1:${server.address().port}`,
+       HA_ACCESS_TOKEN: coreToken, HAB_CONTEXT: "foreign", HAB_ESPHOME_URL: "http://invalid", HAB_ESPHOME_APP: "wrong",
        HA_API_BASE_URL: `http://127.0.0.1:${server.address().port}/core/api`, OPENCODE_MCP_TOOL_PROFILE: "full" } }));
   const call = async (args, expectError = false) => {
     const result = await client.callTool({ name: "hab_run", arguments: Array.isArray(args) ? { args } : args }, undefined, { signal: AbortSignal.timeout(30000) });
-    assert.equal(Boolean(result.isError), expectError, result.content[0].text.replaceAll(token, "[redacted]"));
-    assert.ok(!result.content[0].text.includes(token), "Fixture credential in result");
+    for (const value of [token, coreToken, "fixture-session"]) {
+      assert.ok(!result.content[0].text.includes(value), "Fixture credential in result");
+    }
+    assert.equal(Boolean(result.isError), expectError, result.content[0].text);
     return result;
   };
   const payload = (result) => JSON.parse(result.content[0].text);
   const version = payload(await call(["version"]));
-  assert.equal(version.data.data.version, "1.10.0");
+  assert.equal(version.data.data.version, "1.12.1");
+  // Core owns the reload. Any extra service call falls through to violations.
+  const readScript = async () => payload(await call(["script", "get", "script.fixture"])).data.data;
+  const beforeScript = await readScript();
+  assert.deepEqual(beforeScript, storedScript);
+  for (const unavailable of [false, true]) {
+    activationUnavailable = unavailable;
+    const edited = { ...beforeScript, alias: unavailable ? "Unverified" : "Updated" };
+    const beforeSaves = scriptSaves, beforeChecks = activationChecks;
+    const result = payload(await call(["script", "update", "script.fixture", "--data", JSON.stringify(edited)])).data;
+    assert.equal(result.success, true);
+    assert.deepEqual(result.warnings, unavailable ? ["Script saved, activation unverified."] : []);
+    assert.equal(scriptSaves, beforeSaves + 1);
+    assert.ok(activationChecks > beforeChecks);
+    assert.deepEqual(await readScript(), edited);
+    assert.deepEqual(violations, []);
+  }
   const root = await call(["schema"]);
   assert.ok(root.content[0].text.length < 15000);
   assert.equal(payload(root).data.metadata.compact_schema, true);
@@ -235,10 +313,46 @@ try {
   assert.equal(guides.data.metadata.compact_guide_index, true);
   assert.ok(guides.data.data.some((entry) => entry.id === "dashboard"));
   await call(["--json", "auth", "login"], true);
+  await call(["entity", "list", "--context=foreign"], true);
   await call({ command: '"update" --force' }, true);
   await call({ command: "version", args: ["version"] }, true);
   await call({ command: "version --json" });
   await call(["--json", "esphome", "--help"]);
+  const request = ["app", "request", "fixture", "/api/stats"];
+  const preview = payload(await call([...request, "--method", "POST", "--data", '{"enabled":true}', "--plan"])).data.data;
+  assert.equal(preview.validation, "command_local_only_not_server_validation");
+  assert.equal(payload(await call(["app", "request", "--plan"], true)).data.error.code, "INPUT_ERROR");
+  assert.deepEqual(ingressLookups, []);
+  const response = payload(await call(request)).data.data;
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { ready: true });
+  const stream = payload(await call(["app", "request", "fixture", "/ws", "--websocket", "--count", "1", "--listen", "2s"])).data.data;
+  assert.equal(stream.stopped_by, "count");
+  assert.equal(stream.messages[0].server_version, "1.0");
+  const troubleshoot = ["esphome", "troubleshoot", "fixture.yaml"];
+  const probe = payload(await call([...troubleshoot, "--esphome-app", "5c53de3b_esphome-dev"])).data.data;
+  assert.equal(probe.configuration, "fixture.yaml");
+  assert.equal(probe.dns_resolved, true);
+  await call(troubleshoot);
+  assert.deepEqual(ingressLookups, ["/addons/fixture/info", "/addons/fixture/info", "/addons/5c53de3b_esphome-dev/info",
+    "/addons/5c53de3b_esphome/info", "/addons/5c53de3b_esphome-beta/info"]);
+  const disabled = payload(await call(["entity", "get", "sensor.disabled"])).data.data;
+  assert.equal(disabled.state, null);
+  assert.equal(disabled.registry.disabled_by, "integration");
+  const sensors = payload(await call(["entity", "list", "--domain", "sensor", "--include-disabled", "--limit", "10"])).data.data;
+  assert.ok(sensors.some(row => row.entity_id === "sensor.disabled" && row.state === null && row.disabled_by === "integration"));
+  const automatic = payload(await call(["entity", "update", "light.fixture", "--main-entity", "--automatic-entity-id", "--plan"])).data.data;
+  assert.equal(automatic.new_entity_id, "light.automatic");
+  assert.equal(automatic.saved, false);
+  const removal = ["integration", "delete", entry.entry_id, "--plan"];
+  const impact = payload(await call(removal)).data.data.impact;
+  assert.equal(impact.status, "determined");
+  assert.deepEqual(impact.entities, ["sensor.disabled"]);
+  assert.deepEqual(impact.dependent_integrations, ["dependent"]);
+  registryReadFailure = true;
+  assert.equal(payload(await call(removal)).data.data.impact.status, "not_determined");
+  registryReadFailure = false;
+  assert.equal(registryWrites, 0);
   await call(["template", "render", template]);
   assert.equal(rendered, true);
   const failed = payload(await call(["template", "render", "fixture-error"], true));
@@ -456,7 +570,7 @@ try {
     }
     assert.equal((await context("light.renamed"))?.entity_id, "light.renamed", "Post-rename context must not reuse the old state snapshot");
     assert.deepEqual(violations, []);
-    console.log(`PASS hab ${version.data.data.version}: ${examples} documented examples, native compact/searchable contracts, real MCP argv/legacy dispatch, template quoting, action responses, full dashboard retention, dashboard patch safety, registry live plans/apply/clear/false/noop/rejection/mismatch/read-back failure/uncertain-save, short-ID collision/scopes/typed references, fresh MCP registry context and automation trace IDs; schema ${Buffer.byteLength(rawSchema)} bytes -> ${Buffer.byteLength(root.content[0].text)} bytes.`);
+    console.log(`PASS hab ${version.data.data.version}: ${examples} documented examples, compact/searchable contracts, MCP argv/legacy dispatch, managed ingress HTTP/WebSocket, ESPHome selection, disabled entities, automatic IDs, integration impact, template quoting, action responses, dashboard retention and patch safety, registry plans/apply/clear/false/noop/rejection/mismatch/read-back failure/uncertain-save, short-ID collision/scopes/typed references, fresh MCP registry context and automation trace IDs; schema ${Buffer.byteLength(rawSchema)} bytes -> ${Buffer.byteLength(root.content[0].text)} bytes.`);
 } finally {
   await client.close();
   for (const socket of websocket.clients) socket.terminate();

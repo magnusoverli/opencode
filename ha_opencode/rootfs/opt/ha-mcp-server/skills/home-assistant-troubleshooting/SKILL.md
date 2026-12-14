@@ -43,13 +43,23 @@ Then, depending on what it shows:
 | Symptom | Next evidence |
 |---|---|
 | `unavailable` / `unknown` | `get_entity_details` for the integration and device; `get_devices` for the parent device; the integration's entries in `get_error_log` |
-| Entity missing entirely | `search_entities` for the old and new names; check whether it was renamed or the integration failed to load |
+| Entity missing entirely | Search old/new names. With `hab_run`, `entity get <id>` can return `state: null` and `registry.disabled_by` even when HA has no live state. Check the parent device and integration before diagnosing a deletion. |
 | Automation did not fire | `get_logbook` for the automation entity; read the automation YAML; check each condition against `get_history` at the trigger time |
 | Template error | `render_template` with the exact expression; check the referenced entities exist and are not `unknown` |
 | Value looks wrong | `get_history` for the entity, then for its source entity |
-| Integration failing to set up | `get_error_log`; `get_supervisor_resolution` for known issues |
+| Integration failing to set up | `get_error_log`; `get_supervisor_resolution` for known issues. HAB `integration get <entry_id>` can show loaded domain dependents, not all possible references. |
 | Slow, restarting, or out of space | `get_supervisor_health`, `get_supervisor_metrics`, `get_backup_posture`, `get_store_audit` |
 | Something changed after an update | `get_breaking_changes`; the release notes for the installed version |
+
+For several missing entities, use one bounded registry-aware search when advertised:
+
+```
+hab_run(args=["entity","list","--domain","sensor","--include-disabled","--limit","15"])
+```
+
+`--brief` drops the diagnostic fields. Null state alone does not mean disabled;
+inspect `disabled_by`. An area/floor registry error or partial device-name lookup
+is incomplete evidence. Use IDs rather than assuming display names are unique.
 
 `detect_anomalies` and `get_suggestions` are worth a call when the user reports
 something vague ("the house feels off") rather than a specific failure.

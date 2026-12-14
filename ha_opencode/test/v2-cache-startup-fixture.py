@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,7 @@ def seed():
     (root / "v2/current").write_text(active.name)
     (active / "generation.json").write_text(json.dumps({
         "format": legacy.migration_module().FORMAT, "generation": active.name,
-        "status": "validated", "target_version": "2.4.1",
+        "status": "validated", "target_version": "2.5.1",
     }))
     expected = {}
     for name in ("aged", "young", "changed", "unrecorded"):
@@ -58,6 +59,36 @@ def verify(expired):
     print("PID-1 startup expiry verified" if expired else "Live expiry refusal verified")
 
 
+def diagnostics():
+    # No backend is running in the restored volume. Local sizing must still
+    # work, and a failed limits call must not look like an empty budget.
+    root = Path("/data")
+    (root / ".addon_channel").write_text("stable\n")
+    (root / ".addon_version").write_text("3.6.0\n")
+    def report(kind, expected):
+        proc = subprocess.run(["opencode", "diagnostics", kind], capture_output=True, text=True, timeout=20)
+        assert proc.returncode == expected and not proc.stderr
+        assert "fixture-" not in proc.stdout and "/data/" not in proc.stdout
+        return json.loads(proc.stdout)
+    backup = report("backup", 0)
+    assert backup["channel"] == "stable" and backup["app_version"] == "3.6.0"
+    assert backup["server"] == "unavailable" and backup["data_apparent_bytes"] > 0
+    assert backup["data_available_bytes"] >= 0
+    (root / ".addon_version").write_text("fixture-private-value")
+    quota = report("quota", 1)
+    assert quota["app_version"] is None and quota["usage_limits"] == "unavailable"
+    assert "budget_count" not in quota
+    summarize = runpy.run_path("/usr/local/bin/opencode")["quota_summary"]
+    private = {"id": "fixture-private", "name": "fixture-name", "usageURL": "fixture-url"}
+    limits = {"workspace": private, "budgets": []}
+    assert summarize({"data": limits}) == {"usage_limits": "reported", "go_present": False, "budget_count": 0}
+    assert summarize({"data": {**limits, "budgets": [private], "go": private}}) == {
+        "usage_limits": "reported", "go_present": True, "budget_count": 1}
+    assert summarize({"data": None}) == {"usage_limits": "not_reported"}
+    assert summarize({"data": {"budgets": "invalid"}}) == {"usage_limits": "unavailable"}
+    print("Backup and quota diagnostics verified")
+
+
 def run(image):
     volume = f"opencode-expiry-test-{uuid.uuid4().hex}"
     fixture = str(Path(__file__).resolve())
@@ -86,6 +117,8 @@ def run(image):
             assert '"reason": "quarantine_changed"' in result.stdout, result.stdout
             assert '"reason": "unrecorded_quarantine"' in result.stdout, result.stdout
             print(result.stdout)
+            subprocess.run([*common, "--entrypoint", "/usr/bin/python3", image, "-B", "/fixture.py", "diagnostics"],
+                           check=True, timeout=45)
     finally:
         subprocess.run(["docker", "volume", "rm", volume], check=True, capture_output=True)
 
@@ -93,6 +126,8 @@ def run(image):
 if __name__ == "__main__":
     if sys.argv[1:] == ["seed"]:
         seed()
+    elif sys.argv[1:] == ["diagnostics"]:
+        diagnostics()
     elif sys.argv[1:] in (["verify"], ["verify-live"]):
         verify(sys.argv[1] == "verify")
     else:

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { prepareHabRequest, splitHabCommand, formatHabExecution, withHabRegistryInvalidation } from "../lib/hab-cli.js";
+import { prepareHabRequest, habEnvironment, splitHabCommand, formatHabExecution, withHabRegistryInvalidation } from "../lib/hab-cli.js";
 import { createRegistryCache } from "../lib/registry-cache.js";
 
 const unwrap = (response) => JSON.parse(response.content[0].text);
@@ -32,8 +32,39 @@ test("managed auth/update policy is applied after tokenization and global flags"
     else assert.throws(() => prepareHabRequest({ args }), /Auth commands|Self-update/);
   }
   assert.throws(() => prepareHabRequest({ command: '"update" --force' }), /Self-update/);
+  assert.throws(() => prepareHabRequest({ command: 'entity list --context "another home"' }), /standalone/);
+  assert.throws(() => prepareHabRequest({ args: ["--context=other", "entity", "list"] }), /standalone/);
   assert.equal(prepareHabRequest({ args: ["schema", "auth", "login"] }).root, "schema");
   assert.equal(prepareHabRequest({ args: ["--help"] }).root, "help");
+});
+
+test("only live ingress uses direct Core credentials; app previews and discovery work without them", async () => {
+  const supervisor = {
+    supervisorUrl: "http://supervisor", supervisorToken: "fixture-supervisor",
+    discoverCoreUrl: () => assert.fail("unexpected Core discovery"),
+  };
+  for (const args of [
+    ["app", "stats", "fixture"], ["app", "request", "fixture", "/status", "--plan"],
+    ["apps", "request", "fixture", "/ws", "--websocket", "--dry-run=true"],
+    ["schema", "app", "request"], ["esphome", "list", "--help"],
+  ]) {
+    const env = await habEnvironment(prepareHabRequest({ args }), supervisor);
+    assert.equal(env.HAB_URL, "http://supervisor/core");
+    assert.equal(env.HAB_TOKEN, supervisor.supervisorToken);
+    assert.equal(env.HA_ACCESS_TOKEN, undefined);
+  }
+  for (const args of [
+    ["esphome", "--esphome-app", "builder", "list"],
+    ["--json", "addon", "request", "fixture", "/ws", "--websocket", "--send", "--plan"],
+    ["app", "--json", "request", "fixture", "/status", "--plan=false"],
+  ]) {
+    const request = prepareHabRequest({ args });
+    await assert.rejects(habEnvironment(request, supervisor), /access_token/);
+    const env = await habEnvironment(request, { ...supervisor, accessToken: "fixture-core", discoverCoreUrl: async () => "http://core" });
+    assert.equal(env.HAB_URL, "http://core");
+    assert.equal(env.HAB_TOKEN, "fixture-core");
+    assert.equal(env.SUPERVISOR_TOKEN, undefined);
+  }
 });
 
 test("invalid inputs fail before subprocess execution", () => {

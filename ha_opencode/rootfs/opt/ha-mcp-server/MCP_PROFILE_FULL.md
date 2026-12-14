@@ -4,31 +4,45 @@ The built-in `homeassistant` MCP server is in the **full** profile. Every availa
 
 Use `call_service` for explicit device-control requests after confirming the target and intended effect. Use `watch_firmware_update` for firmware progress, and use the update tools for Home Assistant component updates. Use `hab_run` for dashboard, helper, backup, and other Home Assistant administration; use `zigporter_run` for Zigbee cascade renames and mesh work, with dry-runs before applies. Use `screenshot_url` only when visual verification is needed and the model can inspect images.
 
-Prefer `hab_run(args=[...])`. Start with `["schema"]` for compact discovery, then
-request the chosen command path (native compact payload/output contracts retained).
-Search with `["schema","--index","--search","dashboard patch","--limit","10"]`;
-follow `next_offset` while `complete` is false. `["guide","list"]` lists workflow topics. Use
+Prefer `hab_run(args=[...])`. Request one compact `["schema",...commandPath]`
+when the path is known. Otherwise search with
+`["schema","--index","--search","dashboard patch","--limit","10"]`;
+follow `next_offset` only as needed. `["guide","list"]` lists workflow topics. Use
 filtered, brief, count or limited reads. Inspect CLI `success`, partial results and
 warnings. `--plan` may be static; read back after applying. A timeout leaves the
 outcome unverified, so check state before retrying. Use dedicated ESPHome tools
 for long-running builds/uploads rather than the bounded CLI gateway.
 
-**HAB 1.10.0 administration:** choose `guide apps` for Supervisor app lifecycle,
+**HAB 1.12.1 administration:** choose `guide apps` for Supervisor app lifecycle,
 repositories, logs, options validation and protected mode; `guide management` for
 host/OS, IP/Wi-Fi, mounts, users, OAuth application credentials, backup transfers,
 instance settings, media and integration flows. Check `capability probe` when
 support is uncertain. Prefer `supervisor_app_inspect` and the guarded preview/apply
 tools for the app operations they cover; use `hab_run_read_only` for its dashboard/helper
-reads. Sidecar auth is managed: do not log in or update HAB. Never pass secrets in
+reads. Sidecar auth is managed: no login, context switching or self-update. Never pass secrets in
 tool arguments or request secret-bearing output (e.g. `application-credential list`).
 Use the HA UI for the secret-handling step. For the task map and verification
 examples see `/opt/ha-mcp-server/INSTRUCTIONS.md` → **HAB task routing**.
+
+For app-specific APIs, `app request <slug> <relative-path>` uses ingress. Prefer a
+small documented GET; preview writes and WebSocket sends with `--plan` (local
+only), obtain approval and verify in the app. Bound sockets with `--count` and
+`--listen`; inspect `stopped_by`. Lost replies after sending are uncertain.
+For a specific Builder repeat `--esphome-app <slug>` on HAB calls. A stopped CLI
+does not cancel Device Builder jobs. Both ingress paths need the configured access token.
+
+No live state? `entity get` can still return `registry.disabled_by`; for discovery
+use filtered `entity list --include-disabled` without `--brief`. For removal,
+review `integration delete --plan` for lost devices, entities and dependent
+integrations. `impact.status: not_determined` means stop even on CLI success.
 
 HAB's entity/device/area/floor/label updates preview live metadata with
 `--plan`; review `changes` before approval. Omitted fields stay; empty supported
 overrides clear. Labels/aliases replace collections; explicit `--disabled=false`
 enables. Check `saved` / `verified` or `error.details.result`: registry verification
-is not runtime activation and plans have no revision lock. Entity `--entity-id`
+is not runtime activation and plans have no revision lock. `--main-entity` uses
+the device name and area. Core 2026.11 needs name/area saved before a separate
+automatic ID plan; 2026.12+ supports both together. `--automatic-entity-id` or `--entity-id`
 preserves `unique_id` but rewrites no references; recorder migration is not verified.
 Keep zigporter for cascade renames with template review. Copy discovered `short_id`
 only into supported hab selectors, never other MCP tools; inspect

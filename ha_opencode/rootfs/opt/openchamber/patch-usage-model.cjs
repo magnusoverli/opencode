@@ -17,7 +17,7 @@ function patchUsageModel(root) {
   // OpenChamber 2.1 reads the selected credentials from the running OpenCode
   // API. Its upstream reader replaces our database/legacy-auth compatibility
   // patch; the image contract verifies refresh, disconnect and failed reads.
-  const quota = "packages/web/server/lib/quota/providers/codex.ts";
+  const quota = "packages/web/server/lib/quota/providers/codex-unauthorized.ts";
   edit(quota, "Session expired — please re-authenticate with OpenAI",
     "OpenAI usage authorization expired. Send a message to refresh your OpenCode sign-in, then refresh Usage. Reconnect OpenAI if chat also fails.");
 

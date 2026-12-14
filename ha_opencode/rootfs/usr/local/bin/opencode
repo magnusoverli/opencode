@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Public CLI for the single Supervisor-managed OpenCode server."""
 
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import runpy
+import stat
+import subprocess
 import sys
 
 RUNTIME_ROOT = "/run/opencode-v2"
@@ -22,6 +26,8 @@ HELP = """OpenCode — Home Assistant managed V2 client
   opencode api GET /api/info       Query the managed server explicitly
   opencode readonly               Start a managed read-only session
   opencode status                 Inspect the existing conversation server
+  opencode diagnostics backup     Report local app data size and free space
+  opencode diagnostics quota      Report UTC and usage metadata availability
   opencode legacy-data inspect     Inventory retained data without reading contents
   opencode legacy-data quarantine-cache --review <revision>
                                   Preserve reviewed V1 cache at a quarantine path
@@ -38,19 +44,25 @@ the terminal. Run opencode-v2-self-test for authenticated policy checks.
 """
 
 
+def managed_client(policy):
+    reporter = policy["Reporter"](True)
+    if os.geteuid() != 0:
+        raise policy["SelfTestError"]("Managed status requires the app's root shell")
+    policy["harden_process"](reporter)
+    password, *_ = policy["read_runtime_material"](RUNTIME_ROOT, reporter)
+    client = policy["ApiClient"](SERVER_URL, password)
+    info = client.request("/api/info")
+    expected = Path(VERSION_FILE).read_text().strip()
+    if not isinstance(info, dict) or info.get("version") != expected:
+        raise policy["SelfTestError"]("Managed server version differs from the image pin")
+    return client, expected
+
+
 def managed_status():
     policy = runpy.run_path(SELF_TEST)
-    reporter = policy["Reporter"](True)
     result = {"endpoint": SERVER_URL, "managed_by": "Home Assistant/s6"}
     try:
-        if os.geteuid() != 0:
-            raise policy["SelfTestError"]("Managed status requires the app's root shell")
-        policy["harden_process"](reporter)
-        password, *_ = policy["read_runtime_material"](RUNTIME_ROOT, reporter)
-        info = policy["ApiClient"](SERVER_URL, password).request("/api/info")
-        expected = Path(VERSION_FILE).read_text().strip()
-        if not isinstance(info, dict) or info.get("version") != expected:
-            raise policy["SelfTestError"]("Managed server version differs from the image pin")
+        _, expected = managed_client(policy)
         result.update(state="running", version=expected)
         status = 0
     except (policy["SelfTestError"], OSError):
@@ -59,6 +71,84 @@ def managed_status():
         status = 1
     print(json.dumps(result))
     return status
+
+
+def app_marker(name, pattern):
+    # Values restored from /data are not trusted diagnostic output.
+    try:
+        fd = os.open("/data/" + name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                value = os.read(fd, 65)
+                if len(value) <= 64 and re.fullmatch(pattern, value.strip()):
+                    return value.strip().decode("ascii")
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+    return None
+
+
+def backup_storage():
+    result = {"data_available_bytes": None, "data_apparent_bytes": None}
+    try:
+        fs = os.statvfs("/data")
+        result["data_available_bytes"] = fs.f_bavail * fs.f_frsize
+        # Metadata only, one filesystem, no symlink traversal or path output.
+        size = subprocess.run(
+            ["/usr/bin/du", "-sx", "--apparent-size", "--block-size=1", "--", "/data"],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=15, env={"LC_ALL": "C"},
+        )
+        result["data_apparent_bytes"] = int(size.stdout.partition(b"\t")[0])
+    except (OSError, subprocess.SubprocessError, ValueError):
+        pass
+    return result
+
+
+def quota_summary(response):
+    # 2.5.1 reports Go meters and budgets, not free-message eligibility.
+    # Never include raw API fields, IDs, plan amounts, account names or URLs.
+    unavailable = {"usage_limits": "unavailable"}
+    if not isinstance(response, dict) or "data" not in response:
+        return unavailable
+    data = response["data"]
+    if data is None:
+        return {"usage_limits": "not_reported"}
+    if not isinstance(data, dict) or not isinstance(data.get("workspace"), dict) \
+            or not isinstance(data.get("budgets"), list) \
+            or ("go" in data and not isinstance(data["go"], dict)):
+        return unavailable
+    return {"usage_limits": "reported", "go_present": "go" in data,
+            "budget_count": len(data["budgets"])}
+
+
+def diagnostics(arguments):
+    if arguments not in (["backup"], ["quota"]) or os.geteuid() != 0:
+        print("Usage in the app's root shell: opencode diagnostics backup|quota", file=sys.stderr)
+        return 2
+    policy = runpy.run_path(SELF_TEST)
+    result = {
+        "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "channel": app_marker(".addon_channel", rb"stable|beta"),
+        "app_version": app_marker(".addon_version", rb"[0-9]+\.[0-9]+\.[0-9]+(?:b[0-9]+)?"),
+        "server": "unavailable",
+    }
+    quota = arguments == ["quota"]
+    if quota:
+        result["usage_limits"] = "unavailable"
+    try:
+        client, version = managed_client(policy)
+        result.update(server="running", opencode_version=version)
+        if quota:
+            result.update(quota_summary(client.request("/api/experimental/usage/limits")))
+    except (policy["SelfTestError"], OSError, ValueError):
+        pass
+    if not quota:
+        # Storage is useful even when the server failed to start after restore.
+        result.update(backup_storage())
+    print(json.dumps(result))
+    return int(result["usage_limits"] == "unavailable" if quota else result["data_apparent_bytes"] is None)
 
 
 def readonly(arguments):
@@ -95,6 +185,8 @@ def main(arguments):
         return 0
     if arguments in (["status"], ["service", "status"], ["service", "status", "--json"]):
         return managed_status()
+    if arguments and arguments[0] == "diagnostics":
+        return diagnostics(arguments[1:])
     if arguments and arguments[0] == "readonly":
         return readonly(arguments[1:])
     if arguments and arguments[0] == "legacy-data":

@@ -12,12 +12,12 @@ function fixture(t, newline = "\n") {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const target = path.join(root, "packages/ui/src/components/sections/providers/ProviderOAuthMethods.tsx");
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  // Independent anchor from pinned OpenChamber 2.5.3. The original component's
+  // Independent anchor from pinned OpenChamber 2.10.0. The original component's
   // method labels, SDK calls, polling and cancellation must remain untouched.
   const original = `// upstream authentication stays unchanged
         {attempt.url && (
           <div className="flex items-center gap-2">
-      const { data } = await sdk().integration.oauth.connect({
+      const { data } = directory && nodeIdOfLocation(directory) ? await startMachineSignIn(directory, integrationId, method.id, answer) : await sdk().integration.oauth.connect({
    return (
     <div className={cn('space-y-4', className)}>
       {methods.map((method) => {
@@ -39,7 +39,8 @@ for (const newline of ["\n", "\r\n"]) {
     assert.match(result, /no restart or Terminal switch/);
     assert.match(result, /OpenCode handles credential storage and refresh/);
     assert.ok(result.includes(activationSteps));
-    const withoutWarmup = result.replace(/      \/\/ Plugin listing can race[\s\S]*?      const \{ data \} = await client.integration.oauth.connect\(\{/, "      const { data } = await sdk().integration.oauth.connect({");
+    assert.doesNotMatch(result, /await startMachineSignIn/);
+    const withoutWarmup = result.replace(/      \/\/ Plugin listing can race[\s\S]*?      const \{ data \} = await client.integration.oauth.connect\(\{/, "      const { data } = directory && nodeIdOfLocation(directory) ? await startMachineSignIn(directory, integrationId, method.id, answer) : await sdk().integration.oauth.connect({");
     const withoutHandoffLink = withoutWarmup.replace(/        \{\/\* HA_SIGNIN_LINK_START \*\/\}[\s\S]*?        \{\/\* HA_SIGNIN_LINK_END \*\/\}\n/, "");
     assert.equal(withoutHandoffLink.replace(/      \{integrationId === 'openai'[\s\S]*?      \)\}\n/, ""), original);
     assert.throws(() => patchProviderSignin(root), /Unexpected preview provider sign-in source/);
@@ -84,7 +85,7 @@ test("late OAuth source drift rejects the entire patch before writing guidance",
 
 test("beta builds and exercises the patched provider UI before shipping it", () => {
   const docker = fs.readFileSync(path.join(__dirname, "../Dockerfile"), "utf8");
-  assert.match(docker, /ARG OPENCHAMBER_REVISION=30c70496a5ca0105e04e60a783964576973edc8f/);
+  assert.match(docker, /ARG OPENCHAMBER_REVISION=1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e/);
   const patch = docker.indexOf("RUN node /tmp/patch-provider-signin.cjs /opt/openchamber-preview");
   assert.ok(patch > docker.indexOf("git checkout --detach FETCH_HEAD"));
   assert.ok(patch < docker.indexOf("bun run --cwd packages/ui type-check"));

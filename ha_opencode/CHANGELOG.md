@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.6.0
+
+**Back up first, then update the existing stable app in place.** This release promotes **3.6.0b2** with OpenCode CLI/plugin **2.5.1**, OpenChamber **2.10.0** and HAB **1.12.1**. The upgrade from 3.5.4 validates a copy of your history before switching. Stable and beta keep separate data. See the [upgrade and rollback notes](https://github.com/magnusoverli/opencode/blob/v3.6.0/ha_opencode/DOCS.md#upgrading-to-360).
+
+- **Backups:** After this upgrade, Supervisor stops the app while copying its data and restarts it if it was running. Backups retain installed speech models, npm packages, preferences and history. The CLI recreates its own log directory after restore. The backup taken before upgrading uses the previous policy.
+- **OpenChamber:** Recover from an expired Home Assistant ingress session without a direct-login password prompt. A slow session list no longer reopens a missing workspace after recovery. Client pairing remains available; Machines and cross-machine file access stay disabled.
+- **Home Assistant:** HAB saves editor-managed scripts once and leaves reloading to Core. If you see `Script saved, activation unverified.`, check activation instead of saving again ([#256](https://github.com/magnusoverli/opencode/issues/256)). HAB also supports app ingress, explicit ESPHome Builder selection, disabled-entity discovery, automatic ID previews and integration removal impact checks.
+- **Assist:** Wait for the backend after idle without replaying voice requests. The optional companion reports more detail on failures. Restart Home Assistant after updating the companion files. Thanks to @Jeffakamax for the readiness work ([#250](https://github.com/magnusoverli/opencode/issues/250)).
+- **Reliability:** Retry transient context reads, skip missing optional files silently, warn on unreadable generated context and stop if existing standing instructions cannot be read. New `uv` installations keep Python links outside protected state. Refresh production dependencies, remove two startup deprecation warnings and avoid duplicate managed MCP initialization.
+- **Diagnostics:** Inspect declared app ports and host networking with `supervisor_app_inspect`. Use `opencode diagnostics backup` or `opencode diagnostics quota` for read-only reports. The [backup timeout](https://github.com/magnusoverli/opencode/issues/236) and [free-message limit](https://github.com/magnusoverli/opencode/issues/248) remain under investigation.
+
 ## 3.5.4
 
 - Promote **3.5.4b3** to stable with OpenCode CLI/plugin **2.4.1**, OpenChamber **2.8.0** and HAB **1.10.0**. Back up first, then update the existing stable add-on in place. The upgrade validates a copy of the previous runtime’s history.

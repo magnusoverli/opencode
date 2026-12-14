@@ -35,6 +35,8 @@ int main(int argc, char **argv) {
     if (argc == 3 ? value != NULL : (!value || strcmp(value, "fixture-search-key") != 0)) return 6;
   }
   if (strcmp(getenv("OPENCODE_DISABLE_PROJECT_CONFIG"), "1") != 0) return 5;
+  if (!getenv("UV_PYTHON_INSTALL_DIR") || strcmp(getenv("UV_PYTHON_INSTALL_DIR"), "/data/v2/uv/python")) return 7;
+  if (!getenv("UV_PYTHON_BIN_DIR") || strcmp(getenv("UV_PYTHON_BIN_DIR"), "/data/v2/uv/bin")) return 8;
   return 0;
 }
 `);
@@ -43,6 +45,7 @@ int main(int argc, char **argv) {
     const file = join(runtime, "provider-env");
     const run = (expectEmpty = false) => spawnSync(binary, [runtime, ...(expectEmpty ? ["empty"] : [])], { encoding: "utf8", env: {
       PATH: process.env.PATH, SUPERVISOR_TOKEN: "fixture-supervisor", OPENCODE_CONFIG_CONTENT: "fixture-override", PPQ_API_KEY: "fixture-ppq",
+      UV_PYTHON_INSTALL_DIR: "/fixture-generation/data/uv/python", UV_PYTHON_BIN_DIR: "/fixture-generation/bin",
     } });
     const missing = run();
     assert.equal(missing.status, 126, "a missing provider-env must fail closed, not start without configured keys");

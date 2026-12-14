@@ -146,7 +146,7 @@ try {
   });
   let backend = startBackend();
   const client = OpenCode.make({ baseUrl: 'http://127.0.0.1:4100', headers });
-  await wait(async () => (await client.server.info()).version === '2.4.1', 'backend startup');
+  await wait(async () => (await client.server.info()).version === '2.5.1', 'backend startup');
   const credentials = await client.credential.create({ integrationID: 'fixture', value: { type: 'key', key: 'fixture-persisted-key' } });
   await mkdir(`${root}/ui`);
   // Exercise the existing-installation settings migration as well as a new chat.
@@ -290,7 +290,7 @@ try {
   assert.equal((await client.session.get({ sessionID: id })).id, id, 'Stopping UI must leave backend/history running');
   await stop(backend);
   backend = startBackend();
-  await wait(async () => (await client.server.info()).version === '2.4.1', 'backend restart');
+  await wait(async () => (await client.server.info()).version === '2.5.1', 'backend restart');
   ui = startUi();
   await wait(async () => (await fetch('http://127.0.0.1:3010/health')).ok, 'UI restart');
   assert.equal((await client.session.get({ sessionID: id })).id, id);
@@ -311,7 +311,7 @@ try {
   await rm(`${runtime}/workspace`, { recursive: true });
   await stop(backend);
   backend = startBackend();
-  await wait(async () => (await client.server.info()).version === '2.4.1', 'missing-workspace backend restart');
+  await wait(async () => (await client.server.info()).version === '2.5.1', 'missing-workspace backend restart');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-testid="workspace-recovery"]', { timeout: 30000 }).catch(async error => {
     console.error('Workspace recovery diagnostics:', JSON.stringify({
@@ -405,6 +405,8 @@ try {
   await page.waitForSelector('button[data-composer-morph-prompt="true"]', { visible: true, timeout: 30000 });
   await page.tap('button[data-composer-morph-prompt="true"]');
   await page.waitForSelector('[contenteditable="true"]', { visible: true, timeout: 30000 });
+  assert.equal(new URL(page.url()).searchParams.has('session'), false, 'Mobile recovery clears the historical URL');
+  assert.equal(await page.$('[data-testid="workspace-recovery"]'), null, 'Mobile recovery opens a usable draft');
   assert.deepEqual((await client.session.get({ sessionID: id })).location, historical.location,
     'Mobile recovery preserves the historical session location');
   assert.equal(await page.$('#ha-assist-setup'), null);

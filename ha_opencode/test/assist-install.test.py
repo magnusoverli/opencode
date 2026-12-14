@@ -6,9 +6,10 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 from contextlib import redirect_stderr, redirect_stdout
 
 
@@ -16,6 +17,32 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("assist_install", ROOT / "rootfs/opt/opencode-assist/install.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
+
+
+class CompanionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pre_stream_error_is_bounded_redacted_and_not_replayed(self):
+        spec = importlib.util.spec_from_file_location("assist_client", installer.SOURCE / "client.py")
+        client = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"aiohttp": Mock(ClientError=OSError),
+                                      "homeassistant.exceptions": Mock(HomeAssistantError=RuntimeError)}):
+            spec.loader.exec_module(client)
+        for chunks, code in [
+            ([b'{"error":"model_', b'catalog_not_ready"}', b""], "model_catalog_not_ready"),
+            ([b'{"error":"private details"}', b""], "unclassified"),
+            ([b"x" * 4097], "unclassified"),
+        ]:
+            session = Mock()
+            response = Mock(status=503)
+            response.content.read = AsyncMock(side_effect=chunks)
+            session.request.return_value = AsyncMock()
+            session.request.return_value.__aenter__.return_value = response
+            connection = client.AssistClient(session, "http://localhost", "fixture")
+            with self.assertLogs("assist_client", level="WARNING") as log:
+                with self.assertRaises(RuntimeError):
+                    await anext(connection.stream({"system": "private details"}))
+            self.assertIn(f"HTTP 503 ({code})", log.output[0])
+            self.assertNotIn("private details", str(log.output))
+            session.request.assert_called_once()
 
 
 class InstallTests(unittest.TestCase):

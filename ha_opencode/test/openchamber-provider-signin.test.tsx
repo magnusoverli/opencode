@@ -73,7 +73,9 @@ mock.module('@/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => ({
 mock.module('@/lib/utils', () => ({ cn: (...args: any[]) => args.filter(Boolean).join(' ') }));
 mock.module('@/lib/clipboard', () => ({ copyTextToClipboard: async (value: string) => { copies.push(value); return { ok: true }; } }));
 mock.module('@/lib/url', () => ({ openExternalUrl: async (value: string) => { opens.push(value); } }));
-mock.module('@/lib/opencode/client', () => ({ opencodeClient: { getSdkClient: () => sdk, getScopedSdkClient: () => sdk } }));
+mock.module('@/lib/opencode/client', () => ({ normalizeOpencodeError: (_operation: string, error: unknown) => error }));
+mock.module('@/lib/locations/location', () => ({ nodeIdOfLocation: () => null, remoteDirectoryHeaders: () => ({}) }));
+mock.module('@/lib/runtime-fetch', () => ({ runtimeFetch: () => { throw new Error('Unexpected remote sign-in'); } }));
 mock.module('@/lib/opencode/integration-catalog', () => ({ getIntegrationClient: () => sdk }));
 mock.module('./ProviderFormFields', () => ({ ProviderFormFields: 'form-fields' }));
 const { ProviderOAuthMethods } = await import('./ProviderOAuthMethods');

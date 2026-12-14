@@ -9,6 +9,7 @@ import {
   readFile,
   readdir,
   rm,
+  symlink,
   truncate,
   writeFile,
 } from "node:fs/promises";
@@ -31,7 +32,7 @@ const V2_BIN = join(
   "bin",
   "opencode.exe",
 );
-const TARGET_VERSION = "2.4.1";
+const TARGET_VERSION = "2.5.1";
 const PREVIOUS_VERSION = "0.0.0-beta-18684";
 const PREVIOUS_BIN = join(ADDON_ROOT, "rootfs", "opt", "opencode-v2-homeassistant",
   "node_modules", "@opencode-ai", "cli", "bin", "opencode2.exe");
@@ -595,6 +596,33 @@ with tempfile.TemporaryDirectory() as directory:
     assert.deepEqual(await readdir(join(root, "generations")), [current]);
   });
 
+  it("restarts with uv links outside the generation but still rejects them inside (#207)", async () => {
+    const root = join(sandbox, "uv-restart");
+    const args = ["prepare", "--root", root, "--source-data", join(sandbox, "absent-uv-source"),
+      "--v2-bin", V2_BIN, "--target-version", TARGET_VERSION, "--timeout", "30"];
+    const initial = runMigrator(python, args);
+    assert.equal(initial.status, 0, initial.stderr);
+    const { generation } = JSON.parse(initial.stdout);
+    const install = join(root, "uv", "python");
+    const bin = join(root, "uv", "bin");
+    await mkdir(join(install, "cpython-3.14.11"), { recursive: true });
+    await mkdir(bin);
+    await writeFile(join(install, "cpython-3.14.11", "python"), "fixture");
+    await symlink("cpython-3.14.11", join(install, "cpython-3.14"), "dir");
+    await symlink("../python/cpython-3.14/python", join(bin, "python3.14"));
+    const restart = runMigrator(python, args);
+    assert.equal(restart.status, 0, restart.stderr);
+    assert.deepEqual(JSON.parse(restart.stdout), { status: "already_activated", generation });
+
+    const unsafe = join(root, "generations", generation, "bin");
+    await mkdir(unsafe);
+    await symlink(join(bin, "python3.14"), join(unsafe, "python3.14"));
+    const rejected = runMigrator(python, args);
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /unsafe_path_type.*python3\.14.*type=symlink/);
+    assert.equal(await readFile(join(unsafe, "python3.14"), "utf8"), "fixture");
+  });
+
   it("repairs only a missing converter home and rejects missing persistent state", async () => {
     const root = join(sandbox, "missing-home");
     const args = ["prepare", "--root", root, "--source-data", join(sandbox, "absent-home-source"),
@@ -655,7 +683,8 @@ with tempfile.TemporaryDirectory() as directory:
     ["2.1.4", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-stable-previous/bin/opencode.exe")],
     ["2.2.5", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-beta-release-previous/bin/opencode.exe")],
     ["2.3.0", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-353-previous/bin/opencode.exe")],
-    ["2.4.0", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-354b2-previous/bin/opencode.exe")]]) {
+    ["2.4.0", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-354b2-previous/bin/opencode.exe")],
+    ["2.4.1", join(ADDON_ROOT, "rootfs/opt/opencode-v2-homeassistant/node_modules/opencode-360b0-previous/bin/opencode.exe")]]) {
   it(`preserves failed-upgrade input and validated state when upgrading ${version}`, async () => {
     const root = join(sandbox, `upgrade-v2-${version}`);
     const source = join(sandbox, `upgrade-v1-${version}`);

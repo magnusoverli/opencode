@@ -1,7 +1,57 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createContextSetup, CONTEXT_MARKER } from "../rootfs/opt/opencode-v2-homeassistant/context.js";
+import { constants } from "node:fs";
+import { createContextSetup, CONTEXT_MARKER, readContextSource } from "../rootfs/opt/opencode-v2-homeassistant/context.js";
 import { buildManagedConfig, DEFAULT_CONTEXT_PACKAGE } from "../rootfs/opt/opencode-v2-homeassistant/managed-config.js";
+
+const local = "/homeassistant/AGENTS.local.md";
+const failure = code => Object.assign(new Error("private details"), { code });
+
+test("transient context opens retry without disabling link or FIFO protection", async () => {
+  let attempts = 0;
+  const text = await readContextSource(local, async (path, flags) => {
+    assert.equal(path, local);
+    assert.ok(flags & constants.O_NOFOLLOW);
+    assert.ok(flags & constants.O_NONBLOCK);
+    if (++attempts === 1) throw failure("EAGAIN");
+    return {
+      stat: async () => ({ isFile: () => true }),
+      read: async buffer => ({ bytesRead: buffer.write("standing rules") }),
+      close: async () => {},
+    };
+  });
+  assert.equal(attempts, 2);
+  assert.equal(text, "standing rules");
+});
+
+test("missing optional context files are skipped silently", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const missing = async () => { throw failure("ENOENT"); };
+  for (const path of [local, "/data/context/decision-notes.md", "/data/context/home-briefing.md"]) {
+    assert.equal(await readContextSource(path, missing), "");
+  }
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("unreadable rules and missing required sources fail closed", async () => {
+  const missing = async () => { throw failure("ENOENT"); };
+  await assert.rejects(readContextSource("/opt/opencode-v2-homeassistant/WORKSPACE.md", missing), /WORKSPACE.md \(ENOENT\)$/);
+  let attempts = 0;
+  await assert.rejects(readContextSource(local, async () => {
+    attempts++;
+    throw failure("EAGAIN");
+  }), { message: `Home Assistant context source unavailable: ${local} (EAGAIN)` });
+  assert.equal(attempts, 3);
+  await assert.rejects(readContextSource(local, async () => { throw failure("ELOOP"); }), /AGENTS.local.md \(ELOOP\)$/);
+});
+
+test("unreadable generated context warns without leaking raw errors or aborting", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  for (const path of ["/data/context/decision-notes.md", "/data/context/home-briefing.md"]) {
+    assert.equal(await readContextSource(path, async () => { throw failure("private details"); }), "");
+    assert.deepEqual(warn.mock.calls.at(-1).arguments, [`Home Assistant context source unavailable: ${path} (UNKNOWN)`]);
+  }
+});
 
 test("context reaches initial and continuation requests with MCP disabled, updates, and never accumulates", async () => {
   const config = buildManagedConfig({ pluginEnabled: false });

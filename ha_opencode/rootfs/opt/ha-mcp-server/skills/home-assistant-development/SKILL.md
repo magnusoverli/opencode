@@ -106,8 +106,13 @@ that bite:
 - Reading an option with bashio returns the literal string `"null"` for an
   undeclared or absent key, not an empty string. Guard accordingly.
 
-Rebuilding a local add-on is done from the Home Assistant UI or
-`hab`; there is no path from this container that rebuilds an add-on image.
+For a running app's own documented ingress API, use advertised `hab_run`
+with `["schema","app","request"]`. Check the installed slug, then request one
+small app-relative GET. For WebSockets bound `--count` and `--listen`; check
+`stopped_by` and match replies to requests. Preview writes and `--send` with
+`--plan` (local only), obtain approval and verify separately. Never include
+secrets or use ingress to bypass guarded app operations. Rebuilds use the
+Home Assistant UI or the supported Supervisor workflow, not an ingress call.
 
 ## MCP servers
 

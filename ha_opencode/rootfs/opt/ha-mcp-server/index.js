@@ -111,7 +111,7 @@ import { createSupervisorAppManager } from "./lib/supervisor-app-management.js";
 import { setRegistryArea } from "./lib/registry-area.js";
 import { saveHabOutput } from "./lib/hab-output.js";
 import { createCommandOutputContent } from "./lib/command-output.js";
-import { HAB_MAX_OUTPUT_BYTES, prepareHabRequest, formatHabExecution, withHabRegistryInvalidation } from "./lib/hab-cli.js";
+import { HAB_MAX_OUTPUT_BYTES, prepareHabRequest, habEnvironment, formatHabExecution, withHabRegistryInvalidation } from "./lib/hab-cli.js";
 import { createRegistryCache } from "./lib/registry-cache.js";
 import { prepareReadOnlyHabRequest, redactReadOnlyHabOutput } from "./lib/hab-read-only.js";
 import { discoverNativeLlmApis } from "./lib/ha-llm-apis.js";
@@ -3915,7 +3915,7 @@ const TOOLS = [
   {
     name: "hab_run",
     title: "Run hab CLI Command",
-    description: "Run HAB 1.10.0 using literal args (full profile; managed credentials). For Supervisor apps, options, logs, stores and repositories use ['guide','apps']; for host/OS, networking, mounts, users, application credentials, backup transfers, media, instance settings, Assist, statistics and flows use ['guide','management']. For dashboards, registry, helpers and other families use ['guide','list']. Search ['schema','--index','--search','dashboard patch','--limit','10']; follow next_offset, then ['schema',...commandPath] for the exact flags and contracts. Prefer hab_run_read_only for covered reads. Avoid secret-bearing inputs/outputs (application-credential list includes client secrets). App configure replaces supplied options/network objects; validate options separately. A plan may be static; --force is not approval. Read back after changes; after timeout inspect before retrying. Dashboard patch: review --plan then use its base_revision as --if-match. Registry updates: review live changes; labels/aliases replace, IDs do not rewrite references. Use scoped short_id only with advertised HAB selectors. Inspect success/error/partial_result/warnings, saved/verified. Never reconstruct from truncated previews. Use dedicated ESPHome tools for long operations.",
+    description: "HAB 1.12.1 administration (full profile, managed local credentials; no auth, --context or self-update). Use literal args. Known task: ['schema',...commandPath]; otherwise ['schema','--index','--search','dashboard patch','--limit','10'] then one leaf. Guide topics: apps, management, registry, esphome. Prefer hab_run_read_only for covered reads and guarded tools for app changes, ESPHome source and jobs. app request: documented ingress paths only; preview HTTP writes or WebSocket sends with --plan, bound --count/--listen. Select Builder with --esphome-app. Missing entity: entity get or filtered list --include-disabled. Review live entity update --plan (--main-entity, --automatic-entity-id); IDs do not rewrite references. integration delete --plan: require determined impact. Dashboard patch: use reviewed base_revision as --if-match. Never pass or request secrets. Plans may be static; --force is not approval. Check success/error/partial_result/warnings, saved/verified and read back before retrying uncertain writes. Never reconstruct from truncated previews.",
     inputSchema: {
       type: "object",
       properties: {
@@ -6867,30 +6867,10 @@ async function handleToolCall(request) {
         const request = readOnly ? prepareReadOnlyHabRequest(args) : prepareHabRequest(args);
         sendLog("info", "hab", { action: "run_command", command: request.root, argument_count: request.argv.length });
         
-        // For esphome subcommands, pre-discover the ESPHome ingress URL so
-        // hab can skip its own (broken direct-connection) discovery and route
-        // through the Supervisor ingress proxy instead.
-        let esphomeEnv = {};
-        if (request.root === "esphome" && !request.argv.some((value) => ["--help", "-h", "--help=true"].includes(value))) {
-          if (!HA_ACCESS_TOKEN) {
-            throw new Error(ESPHOME_TOKEN_ERROR);
-          }
-          try {
-            const esphome = await getESPHomeConnection();
-            if (esphome.ok && esphome.url && esphome.ingressSession) {
-              esphomeEnv.HAB_ESPHOME_URL = esphome.url;
-              esphomeEnv.HAB_ESPHOME_SESSION = esphome.ingressSession;
-            } else if (!esphome.ok) {
-              sendLog("warning", "hab", {
-                action: "esphome_prediscovery_failed",
-                error: esphome.error,
-                steps: esphome.diagnostics?.steps,
-              });
-            }
-          } catch (e) {
-            sendLog("warning", "hab", { action: "esphome_prediscovery_failed", error: e.message });
-          }
-        }
+        const env = await habEnvironment(request, {
+          supervisorUrl: SUPERVISOR_BASE_URL, supervisorToken: SUPERVISOR_TOKEN,
+          accessToken: HA_ACCESS_TOKEN, discoverCoreUrl: discoverHACoreUrl,
+        });
         
         let result, failure;
         try {
@@ -6900,14 +6880,7 @@ async function handleToolCall(request) {
           }, () => runCancellableExecFile("/usr/local/bin/hab", request.argv, {
             timeoutMs: request.timeoutMs,
             maxBuffer: HAB_MAX_OUTPUT_BYTES,
-            env: {
-              ...process.env,
-              SUPERVISOR_TOKEN,
-              HAB_URL: `${SUPERVISOR_BASE_URL}/core`,
-              HAB_TOKEN: SUPERVISOR_TOKEN,
-              ...(HA_ACCESS_TOKEN ? { HA_ACCESS_TOKEN } : {}),
-              ...esphomeEnv,
-            },
+            env,
           }));
         } catch (error) {
           throwIfRequestCancelled();

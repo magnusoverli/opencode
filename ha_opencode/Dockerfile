@@ -9,12 +9,12 @@ FROM node:${NODE_VERSION}-trixie-slim AS node-runtime
 # OpenChamber's web release is independently pinned; its desktop CLI is never
 # installed. Build with the reviewed security lock, on the target's native runner.
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS openchamber-bun
-FROM node-runtime AS openchamber-builder
-ARG OPENCHAMBER_REVISION=30c70496a5ca0105e04e60a783964576973edc8f
+FROM node-runtime AS openchamber-deps
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client python3 g++ make \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=openchamber-bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /opt/openchamber-preview
+ARG OPENCHAMBER_REVISION=1232eeb7bb6fdd94586e4e48bf7f669e33e10e0e
 RUN git init \
     && git remote add origin https://github.com/openchamber/openchamber.git \
     && git -c http.version=HTTP/1.1 fetch --depth 1 origin "${OPENCHAMBER_REVISION}" \
@@ -24,10 +24,17 @@ RUN git init \
 COPY rootfs/opt/openchamber/patch-security-dependencies.cjs rootfs/opt/openchamber/security-overrides.json /tmp/
 RUN node /tmp/patch-security-dependencies.cjs /opt/openchamber-preview
 COPY rootfs/opt/openchamber/security.bun.lock /opt/openchamber-preview/bun.lock
+# Keep Bun's download cache out of exported layers. Only the frozen install and
+# compiled workspace dependencies need to survive a change to our source patches.
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile --ignore-scripts
 COPY rootfs/opt/openchamber/patch-git-environment.cjs /tmp/patch-git-environment.cjs
-# Patch translated guidance in source so the built frontend uses app-owned updates.
-COPY rootfs/opt/openchamber/patch-app-updates.cjs /tmp/patch-app-updates.cjs
-RUN node /tmp/patch-app-updates.cjs /opt/openchamber-preview
+RUN node /tmp/patch-git-environment.cjs /opt/openchamber-preview/packages/web \
+    && bun run --cwd packages/account-core build \
+    && bun run --cwd packages/sdk build
+
+# These patches touch the server (some also edit the UI). Check upstream's
+# combined build recipe before executing its two parts in separate stages.
+FROM openchamber-deps AS openchamber-server
 COPY rootfs/opt/openchamber/patch-editor-lsp.cjs /tmp/patch-editor-lsp.cjs
 COPY rootfs/opt/openchamber/editor-lsp /tmp/editor-lsp
 RUN node /tmp/patch-editor-lsp.cjs /opt/openchamber-preview
@@ -36,6 +43,23 @@ COPY rootfs/opt/openchamber/agent-settings /tmp/agent-settings
 RUN node /tmp/patch-agent-settings.cjs /opt/openchamber-preview
 COPY rootfs/opt/openchamber/patch-usage-model.cjs /tmp/patch-usage-model.cjs
 RUN node /tmp/patch-usage-model.cjs /opt/openchamber-preview
+COPY rootfs/opt/openchamber/patch-managed-backend.cjs /tmp/patch-managed-backend.cjs
+RUN node /tmp/patch-managed-backend.cjs /opt/openchamber-preview/packages/web
+RUN node -e 'require("node:assert/strict").equal(require("./packages/web/package.json").scripts.build, "bun run build:server && NODE_OPTIONS=--max-old-space-size=6144 vite build")' \
+    && bun run --cwd packages/web build:server
+
+# Git fixtures need ps and relative worktree links (Git >= 2.48). Keep their
+# backport and filesystem changes in the test stage only.
+FROM openchamber-server AS openchamber-git-tests
+RUN echo 'deb https://deb.debian.org/debian trixie-backports main' > /etc/apt/sources.list.d/backports.list \
+    && apt-get update && apt-get install -y --no-install-recommends procps git/trixie-backports \
+    && rm -rf /var/lib/apt/lists/*
+RUN cd packages/web && timeout --signal=TERM --kill-after=10s 180s bun run vitest run server/lib/git server/lib/opencode-trust server/opencode-trust-proxy.test.js \
+    && touch /tmp/git-tests-passed
+
+FROM openchamber-server AS openchamber-ui
+COPY rootfs/opt/openchamber/patch-app-updates.cjs /tmp/patch-app-updates.cjs
+RUN node /tmp/patch-app-updates.cjs /opt/openchamber-preview
 COPY rootfs/opt/openchamber/patch-workspace-recovery.cjs /tmp/patch-workspace-recovery.cjs
 COPY rootfs/opt/openchamber/workspace-recovery /tmp/workspace-recovery
 RUN node /tmp/patch-workspace-recovery.cjs /opt/openchamber-preview
@@ -43,14 +67,13 @@ COPY rootfs/opt/openchamber/patch-managed-history.cjs /tmp/patch-managed-history
 RUN node /tmp/patch-managed-history.cjs /opt/openchamber-preview
 COPY rootfs/opt/openchamber/patch-provider-signin.cjs /tmp/patch-provider-signin.cjs
 RUN node /tmp/patch-provider-signin.cjs /opt/openchamber-preview
-COPY rootfs/opt/openchamber/patch-managed-backend.cjs /tmp/patch-managed-backend.cjs
-RUN node /tmp/patch-managed-backend.cjs /opt/openchamber-preview/packages/web
-# Skip desktop/mobile lifecycle scripts; explicitly build only the SDK/web assets.
-RUN bun install --frozen-lockfile --ignore-scripts \
-    && node /tmp/patch-git-environment.cjs /opt/openchamber-preview/packages/web \
-    && bun run --cwd packages/sdk build \
-    && bun run --cwd packages/ui type-check \
-    && bun run --cwd packages/web build
+# Require Git tests before memory-intensive compilation on smaller runners.
+RUN --mount=from=openchamber-git-tests,source=/tmp/git-tests-passed,target=/tmp/git-tests-passed,readonly \
+    test -f /tmp/git-tests-passed && bun run --cwd packages/ui type-check
+RUN cd packages/web && NODE_OPTIONS=--max-old-space-size=6144 bun run vite build
+
+# The fixtures below edit upstream tests. Never package that working tree.
+FROM openchamber-ui AS openchamber-ui-tests
 RUN --mount=type=bind,source=test/openchamber-model-fixture.cjs,target=/tmp/openchamber-model-fixture.cjs,readonly \
     --mount=type=bind,source=test/openchamber-model-regressions.inc.ts,target=/tmp/openchamber-model-regressions.inc.ts,readonly \
     --mount=type=bind,source=test/openchamber-usage.mjs,target=/tmp/openchamber-usage.mjs,readonly \
@@ -58,17 +81,24 @@ RUN --mount=type=bind,source=test/openchamber-model-fixture.cjs,target=/tmp/open
     && (cd packages/ui && bun test src/stores/useConfigStore.test.ts && bun test src/lib/runtime-url.test.ts) \
     && node --test /tmp/openchamber-usage.mjs
 RUN --mount=type=bind,source=test/openchamber-workspace-gate.test.tsx,target=/opt/openchamber-preview/packages/ui/src/components/auth/WorkspaceRecoveryGate.test.tsx,readonly \
-    cd packages/ui && bun test src/components/auth/WorkspaceRecoveryGate.test.tsx
+    --mount=type=bind,source=test/openchamber-recovery-router.inc.tsx,target=/tmp/recovery-router.inc.tsx,readonly \
+    cd packages/ui && bun test src/components/auth/WorkspaceRecoveryGate.test.tsx \
+    && cat /tmp/recovery-router.inc.tsx >> src/hooks/useRouter.test.tsx \
+    && bun test src/hooks/useRouter.test.tsx
 RUN --mount=type=bind,source=test/openchamber-managed-history.test.ts,target=/opt/openchamber-preview/packages/ui/src/components/session/project-import/managedHistory.test.ts,readonly \
     cd packages/ui && bun test src/components/session/project-import/managedHistory.test.ts src/components/session/project-import/openCodeProjectCandidates.test.ts
 RUN --mount=type=bind,source=test/openchamber-provider-signin.test.tsx,target=/opt/openchamber-preview/packages/ui/src/components/sections/providers/ha-provider-signin.test.tsx,readonly \
-    cd packages/ui && bun test src/components/sections/providers/ha-provider-signin.test.tsx
-RUN timeout --signal=TERM --kill-after=10s 180s bun run --cwd packages/web test server/lib/git server/lib/opencode-trust server/opencode-trust-proxy.test.js
+    cd packages/ui && bun test src/components/sections/providers/ha-provider-signin.test.tsx \
+    && touch /tmp/ui-tests-passed
+
+FROM openchamber-ui AS openchamber-assets
 COPY rootfs/opt/openchamber/patch-ingress.js /tmp/patch-ingress.cjs
 RUN node /tmp/patch-ingress.cjs /opt/openchamber-preview/packages/web
-RUN rm -rf node_modules packages/*/node_modules \
+
+FROM openchamber-server AS openchamber-builder
+RUN --mount=type=cache,target=/root/.bun/install/cache rm -rf node_modules packages/*/node_modules \
     && bun install --frozen-lockfile --production --ignore-scripts \
-        --filter @openchamber/web --filter @openchamber/sdk
+        --filter @openchamber/web --filter @openchamber/sdk --filter @openchamber/account-core
 RUN node /tmp/patch-git-environment.cjs /opt/openchamber-preview/packages/web
 COPY rootfs/opt/openchamber/patch-proxy-deprecation.cjs /tmp/patch-proxy-deprecation.cjs
 RUN node /tmp/patch-proxy-deprecation.cjs /opt/openchamber-preview/packages/web
@@ -78,12 +108,15 @@ COPY rootfs/opt/openchamber/audit-installed.mjs /tmp/audit-openchamber.mjs
 RUN node /tmp/audit-openchamber.mjs
 RUN node -e 'require("./packages/web/node_modules/node-pty").spawn("/bin/true", []).onExit(e => process.exit(e.exitCode))' \
     && node --input-type=module -e 'await import("./packages/web/build/server/index.js"); process.exit(0)'
-RUN --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openchamber-request-body.mjs,readonly \
+COPY --from=openchamber-assets /opt/openchamber-preview/packages/web/dist ./packages/web/dist
+RUN --mount=from=openchamber-ui-tests,source=/tmp/ui-tests-passed,target=/tmp/ui-tests-passed,readonly \
+    --mount=type=bind,source=rootfs/etc/openchamber/policy.json,target=/etc/openchamber/policy.json,readonly \
+    --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openchamber-request-body.mjs,readonly \
     --mount=type=bind,source=test/openchamber-managed-backend.mjs,target=/tmp/openchamber-managed-backend.mjs,readonly \
     --mount=type=bind,source=test/openchamber-security.mjs,target=/tmp/openchamber-security.mjs,readonly \
     --mount=type=bind,source=test/openchamber-lan-auth.mjs,target=/tmp/openchamber-lan-auth.mjs,readonly \
     --mount=type=bind,source=test/openchamber-relay-host.mjs,target=/tmp/openchamber-relay-host.mjs,readonly \
-    node --throw-deprecation --test /tmp/openchamber-security.mjs /tmp/openchamber-request-body.mjs /tmp/openchamber-managed-backend.mjs /tmp/openchamber-lan-auth.mjs /tmp/openchamber-relay-host.mjs
+    test -f /tmp/ui-tests-passed && node --throw-deprecation --test /tmp/openchamber-security.mjs /tmp/openchamber-request-body.mjs /tmp/openchamber-managed-backend.mjs /tmp/openchamber-lan-auth.mjs /tmp/openchamber-relay-host.mjs
 
 ## Build hab CLI from source (pinned release)
 # Pinned to the build host's platform — Go cross-compiles via GOARCH below,
@@ -91,8 +124,8 @@ RUN --mount=type=bind,source=test/openchamber-request-body.mjs,target=/tmp/openc
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie AS hab-builder
 
 ARG BUILD_ARCH
-ARG HAB_VERSION=1.10.0
-ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2
+ARG HAB_VERSION=1.12.1
+ARG HAB_REVISION=822acf9f8fedbc6bd00957132feabfb1988d24a1
 RUN git clone --depth 1 --branch "${HAB_VERSION}" https://github.com/balloob/home-assistant-build-cli.git /src \
     && test "$(git -C /src rev-parse HEAD)" = "${HAB_REVISION}"
 WORKDIR /src
@@ -113,9 +146,6 @@ ARG NODE_VERSION
 # rather than scattering channel-specific paths through the image.
 ARG ADDON_CHANNEL=stable
 ARG TTYD_VERSION=1.7.7
-# One pinned V2 runtime and its matching plugin API. No V1 runtime is installed.
-ARG OPENCODE_V2_VERSION=2.4.1
-ARG OPENCHAMBER_VERSION=2.8.0
 ARG TINFOIL_VERSION=1.4.0
 ARG TSX_VERSION=4.23.15
 ARG YQ_VERSION=v4.54.3
@@ -265,6 +295,7 @@ RUN apt-get update \
 # Copy package.json files first for better layer caching
 # Changes to server code won't invalidate npm install cache
 COPY rootfs/opt/opencode-v2-homeassistant/package*.json /opt/opencode-v2-homeassistant/
+COPY rootfs/opt/opencode-v2-homeassistant/scripts/patch-pacote.js /opt/opencode-v2-homeassistant/scripts/
 COPY rootfs/opt/ha-mcp-server/package*.json /opt/ha-mcp-server/
 COPY rootfs/opt/ha-lsp-server/package*.json /opt/ha-lsp-server/
 COPY rootfs/opt/ppq-private-runtime/package*.json /opt/ppq-private-runtime/
@@ -286,6 +317,7 @@ RUN cd /opt/ppq-private-runtime \
 # Install the locked V2 runtime plus MCP and LSP dependencies in parallel.
 # The V2 package lock is committed; matching CLI/plugin pins are also asserted
 # by its verify:versions script and the add-on runtime contract tests.
+ARG OPENCODE_V2_VERSION=2.5.1
 RUN set -e; \
     (cd /opt/opencode-v2-homeassistant && npm ci --omit=dev --no-audit --no-fund) & V2_INSTALL_PID=$!; \
     (cd /opt/ha-mcp-server && npm ci --omit=dev --no-audit --no-fund) & MCP_INSTALL_PID=$!; \
@@ -322,12 +354,21 @@ RUN set -e; \
 COPY --from=openchamber-builder /opt/openchamber-preview/node_modules /opt/openchamber-preview/node_modules
 COPY --from=openchamber-builder /opt/openchamber-preview/packages/web /opt/openchamber-preview/packages/web
 COPY --from=openchamber-builder /opt/openchamber-preview/packages/sdk /opt/openchamber-preview/packages/sdk
+COPY --from=openchamber-builder /opt/openchamber-preview/packages/account-core /opt/openchamber-preview/packages/account-core
 COPY --from=openchamber-builder /opt/openchamber-preview/LICENSE /opt/openchamber-preview/LICENSE
+ARG OPENCHAMBER_VERSION=2.10.0
 RUN test "$(node -p 'require("/opt/openchamber-preview/packages/web/package.json").version')" = "${OPENCHAMBER_VERSION}" \
     && printf '%s\n' "${OPENCHAMBER_VERSION}" > /usr/local/share/openchamber-certified-version
 
 # Copy root filesystem (server code, scripts, etc.)
 COPY rootfs /
+
+# Keep the shared service inventory in one place in the source tree. Install
+# its markers in the base image's user bundle, retaining its user/user2 types.
+# Even an empty s6-rc.d/user would switch s6 back to the deprecated layout.
+RUN cd /etc/s6-overlay \
+    && mv s6-rc.d/user/contents.d/* user-bundles.d/user/contents.d/ \
+    && rmdir s6-rc.d/user/contents.d s6-rc.d/user
 
 # Verify the LAN native-app flow against the pinned UI's actual authentication.
 RUN --mount=type=bind,source=test/v2-ui-lan-fixture.mjs,target=/tmp/v2-ui-lan-fixture.mjs,readonly \
@@ -384,6 +425,13 @@ RUN set -e; \
 # injection on both supported architectures. It is not part of ordinary local image builds;
 # the Supervisor devcontainer separately covers the shipped s6 service graph.
 FROM runtime AS boundary-test
+RUN --network=none bash -ec 'source /usr/lib/bashio/bashio.sh; declare -F bashio::app.version' \
+    && cd /etc/s6-overlay \
+    && test ! -e s6-rc.d/user \
+    && s6-rc-compile /tmp/check-s6 s6-rc.d user-bundles.d /package/admin/s6-overlay/etc/s6-rc/sources \
+    && s6-rc-db -c /tmp/check-s6 contents user > /tmp/check-members \
+    && test "$(sort /tmp/check-members)" = "$(ls -1 user-bundles.d/user/contents.d | sort)"
+
 RUN --network=none --mount=type=bind,source=test/fixtures/opencode-v2-legacy-data.py,target=/tmp/legacy/test/fixtures/opencode-v2-legacy-data.py,readonly \
     ln -s / /tmp/legacy/rootfs \
     && timeout --signal=TERM --kill-after=5s 30s \

@@ -3,24 +3,25 @@ name: Stable Image Checks
 
 on:
   pull_request:
-    paths:
+    paths: &image-inputs
       - ".github/workflows/stable-image-checks.yaml"
       - "ha_opencode/.dockerignore"
       - "ha_opencode/Dockerfile"
       - "ha_opencode/build.yaml"
+      - "ha_opencode/ci/**"
+      - "ha_opencode/compat/**"
       - "ha_opencode/rootfs/**"
       - "ha_opencode/test/**"
   push:
     branches:
       - main
-    paths:
-      - ".github/workflows/stable-image-checks.yaml"
-      - "ha_opencode/.dockerignore"
-      - "ha_opencode/Dockerfile"
-      - "ha_opencode/build.yaml"
-      - "ha_opencode/rootfs/**"
-      - "ha_opencode/test/**"
+    paths: *image-inputs
   workflow_dispatch:
+    inputs:
+      write_cache:
+        description: "Also warm this branch's cache for repeated builds (main always writes)"
+        type: boolean
+        default: false
 
 concurrency:
   group: stable-image-checks-${{ github.event.pull_request.number || github.ref }}
@@ -43,10 +44,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: docker/setup-buildx-action@v4
+      - id: builder
+        uses: docker/setup-buildx-action@v4
 
       - name: Build target-native stable image
+        id: boundary
         uses: docker/build-push-action@v7
+        env:
+          BUILDKIT_PROGRESS: plain
         with:
           context: ha_opencode
           file: ha_opencode/Dockerfile
@@ -61,7 +66,15 @@ jobs:
             BUILD_ARCH=${{ matrix.ha_arch }}
             ADDON_CHANNEL=stable
           cache-from: type=gha,scope=ha-opencode-stable-check-${{ matrix.ha_arch }}
-          cache-to: type=gha,mode=max,scope=ha-opencode-stable-check-${{ matrix.ha_arch }}
+          cache-to: ${{ (github.ref == 'refs/heads/main' || inputs.write_cache) && format('type=gha,mode=max,scope=ha-opencode-stable-check-{0},timeout=7m,ignore-error=true', matrix.ha_arch) || '' }}
+
+      - name: Report build, test and cache timings
+        if: ${{ !cancelled() && steps.boundary.outcome != 'skipped' }}
+        continue-on-error: true
+        env:
+          BUILDX_BUILDER: ${{ steps.builder.outputs.name }}
+          BUILD_REF: ${{ fromJSON(steps.boundary.outputs.metadata || '{}')['buildx.build.ref'] }}
+        run: node ha_opencode/ci/build-summary.mjs "${{ matrix.platform }}"
 
       - name: Verify real PID-1 quarantine expiry before services
         run: python3 ha_opencode/test/v2-cache-startup-fixture.py "ha-opencode-stable-startup:${{ matrix.ha_arch }}"
