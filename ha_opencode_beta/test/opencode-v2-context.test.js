@@ -24,9 +24,17 @@ test("transient context opens retry without disabling link or FIFO protection", 
   assert.equal(text, "standing rules");
 });
 
-test("missing local rules are optional, unreadable rules and required sources fail closed", async () => {
+test("missing optional context files are skipped silently", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
   const missing = async () => { throw failure("ENOENT"); };
-  assert.equal(await readContextSource(local, missing), "");
+  for (const path of [local, "/data/context/decision-notes.md", "/data/context/home-briefing.md"]) {
+    assert.equal(await readContextSource(path, missing), "");
+  }
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("unreadable rules and missing required sources fail closed", async () => {
+  const missing = async () => { throw failure("ENOENT"); };
   await assert.rejects(readContextSource("/opt/opencode-v2-homeassistant/WORKSPACE.md", missing), /WORKSPACE.md \(ENOENT\)$/);
   let attempts = 0;
   await assert.rejects(readContextSource(local, async () => {

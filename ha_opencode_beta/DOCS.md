@@ -449,11 +449,11 @@ Four files decide what OpenCode knows about your installation before you type an
 
 **Your own instructions.** Create `/config/AGENTS.local.md` for standing preferences — "all Zigbee goes through Zigbee2MQTT", "new config goes in `packages/`", "always show me the diff first". A commented example lands at `/config/AGENTS.local.md.example` on first install. Add-on updates never overwrite it, `AGENTS.md` still wins on conflict, and deleting the file turns it off.
 
-The context reader retries short-lived filesystem errors. Missing optional files
-are normal. If an existing `AGENTS.local.md` still cannot be read, the request
+The context reader retries short-lived filesystem errors. It silently skips
+missing optional files. If an existing `AGENTS.local.md` still cannot be read, the request
 stops with the path and a reason code rather than running without your rules.
-Check that it is a readable regular file, not a link, at most 32 KiB. Unavailable
-generated briefings and decision digests are skipped with a warning.
+Check that it is a readable regular file, not a link, at most 32 KiB. If a generated
+briefing or decision digest exists but cannot be read, OpenCode warns and skips it.
 
 Older releases maintained additional AGENTS copies. Beta now uses the packaged global source and preserves edited legacy files for review. Custom rules belong in `AGENTS.local.md`; the app never overwrites that file.
 
