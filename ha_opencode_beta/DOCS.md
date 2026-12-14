@@ -1482,6 +1482,17 @@ and type diagnostic, not database contents. Neither error has a universal safe
 repair. Do not downgrade against upgraded data; rollback requires restoring a
 compatible pre-upgrade backup.
 
+For #207 after `uv python install`, the managed server now places Python
+installations and executable links under `/data/v2/uv/`. This prevents new
+links in the active generation but does not move existing files. If startup
+is already blocked, back up the app and stop it before offline recovery.
+Have an administrator verify the generation named by `/data/v2/current` and
+quarantine only confirmed uv artifacts outside `generations/` and `work/`:
+the `bin/python3.x` link itself (not its target) and, if implicated, the
+`data/uv/python/` installation tree, which can contain more links. Preserve
+the original paths for rollback. Restart and verify sessions and credentials.
+If ownership or origin is unclear, share the bounded diagnostic before moving anything.
+
 The #195 compaction migration fix is already included. Retry the same app with
 preserved source history; do not delete compaction messages or summaries.
 

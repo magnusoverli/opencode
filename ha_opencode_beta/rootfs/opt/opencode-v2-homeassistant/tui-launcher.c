@@ -107,12 +107,16 @@ static void set_environment(const char *runtime_root, const char *password,
   char data[PATH_MAX];
   char state[PATH_MAX];
   char cache[PATH_MAX];
+  char uv_python[PATH_MAX], uv_bin[PATH_MAX];
   char managed_config[PATH_MAX];
   join_path(home, runtime_root, "tui/home");
   join_path(config, CLIENT_ROOT, "config");
   join_path(data, CLIENT_ROOT, "data");
   join_path(state, CLIENT_ROOT, "state");
   join_path(cache, runtime_root, "tui/cache");
+  // Keep client installs separate from durable preferences and the root server.
+  join_path(uv_python, cache, "uv-managed/python");
+  join_path(uv_bin, cache, "uv-managed/bin");
   join_path(managed_config, runtime_root, "tui/config/opencode/opencode.json");
 
   if (clearenv() != 0) fail("cannot clear the inherited environment");
@@ -133,6 +137,8 @@ static void set_environment(const char *runtime_root, const char *password,
   SET_ENV("XDG_DATA_HOME", data);
   SET_ENV("XDG_STATE_HOME", state);
   SET_ENV("XDG_CACHE_HOME", cache);
+  SET_ENV("UV_PYTHON_INSTALL_DIR", uv_python);
+  SET_ENV("UV_PYTHON_BIN_DIR", uv_bin);
   SET_ENV("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
   SET_ENV("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1");
   SET_ENV("OPENCODE_DISABLE_CLAUDE_CODE_SKILLS", "1");

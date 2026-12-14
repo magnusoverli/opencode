@@ -122,6 +122,10 @@ static void set_environment(const char *runtime_root,
   SET_ENV("XDG_DATA_HOME", data);
   SET_ENV("XDG_STATE_HOME", state);
   SET_ENV("XDG_CACHE_HOME", cache_home);
+  // uv defaults to XDG_DATA_HOME/uv/python and XDG_DATA_HOME/../bin.
+  // Both contain symlinks that would block generation validation on restart.
+  SET_ENV("UV_PYTHON_INSTALL_DIR", "/data/v2/uv/python");
+  SET_ENV("UV_PYTHON_BIN_DIR", "/data/v2/uv/bin");
   SET_ENV("OPENCODE_CONFIG", managed);
   SET_ENV("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
   SET_ENV("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1");
