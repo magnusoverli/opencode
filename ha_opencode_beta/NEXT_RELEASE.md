@@ -1,6 +1,10 @@
 # Beta 3.5.5b2: backup and restore
 
-Pending for the next beta: HAB 1.12.0, including app ingress, explicit ESPHome
+Pending for the next beta: HAB 1.12.1 fixes duplicate reloads for editor-managed
+script saves (#256). Before promotion, verify one Core reload per save on HAOS
+and confirm the updated script is active.
+
+This HAB upgrade also includes app ingress, explicit ESPHome
 Builder selection, disabled-entity discovery, main entities, automatic IDs and
 integration deletion impact. The image runs both HAB contracts offline; before
 promotion check ingress on HAOS with the configured access token and verify

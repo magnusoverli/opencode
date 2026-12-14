@@ -13,7 +13,7 @@ warnings. `--plan` may be static; read back after applying. A timeout leaves the
 outcome unverified, so check state before retrying. Use dedicated ESPHome tools
 for long-running builds/uploads rather than the bounded CLI gateway.
 
-**HAB 1.12.0 administration:** choose `guide apps` for Supervisor app lifecycle,
+**HAB 1.12.1 administration:** choose `guide apps` for Supervisor app lifecycle,
 repositories, logs, options validation and protected mode; `guide management` for
 host/OS, IP/Wi-Fi, mounts, users, OAuth application credentials, backup transfers,
 instance settings, media and integration flows. Check `capability probe` when

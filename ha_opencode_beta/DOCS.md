@@ -15,7 +15,7 @@ HTTPS without a reverse proxy. LAN access is off by default.
 
 Beta **3.5.4b2** fixes a V1 history migration that could stop with `message_projection_mismatch (fields: data.text)` when OpenCode generated a notice about a legacy `todowrite` call ([#230](https://github.com/magnusoverli/opencode/issues/230)). Keep the original history intact; the corrected validator checks it on startup.
 
-This beta pins OpenCode `2.4.1`, OpenChamber `2.8.0`, and HAB `1.12.0`, retaining
+This beta pins OpenCode `2.4.1`, OpenChamber `2.8.0`, and HAB `1.12.1`, retaining
 stable's desktop/mobile workspace recovery and live PPQ
 private-model discovery. It now includes stable 3.5.0's Zigporter compatibility,
 HAB registry-cache and project-upgrade fixes. Beta keeps its own app identity and persistent storage; installing
@@ -1045,14 +1045,20 @@ file before a whole-config dashboard write; never reconstruct from the preview.
 Files older than 24 hours are pruned on subsequent exports, and container restart
 clears them.
 
-The beta bundles **HAB 1.12.0**, pinned to source
-`02deba5ee35c006c32ce0e882f4a08f316f9eabb`. Its `hab_run` tool accepts literal
+The beta bundles **HAB 1.12.1**, pinned to source
+`822acf9f8fedbc6bd00957132feabfb1988d24a1`. Its `hab_run` tool accepts literal
 `args` arrays as well as legacy `command` strings. It returns compact command
 schemas and guide indexes on demand, defaults to JSON and preserves large
 results up to a 16 MiB process-output bound. The default deadline is 60 seconds
 (configurable to 120); a timeout or output-limit failure does not prove a
 mutation failed to apply. Use read-back verification before retrying. Dedicated
 ESPHome tools handle long-running firmware work.
+
+For editor-managed scripts, HAB saves once, lets Home Assistant reload the
+scripts and checks the loaded configuration for up to five seconds. The warning
+`Script saved, activation unverified.` means the save succeeded but HAB could
+not confirm activation. Read back the stored script and check the loaded
+configuration separately. Do not repeat the save or reload based on that warning.
 
 With the Full profile, try asking:
 

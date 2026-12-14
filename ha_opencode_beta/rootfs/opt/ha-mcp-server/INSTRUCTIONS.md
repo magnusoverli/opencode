@@ -226,7 +226,7 @@ Use these prompts for complex tasks:
 
 The `hab_run` MCP tool provides access to the full Home Assistant admin CLI. It wraps the `hab` (Home Assistant Builder) CLI as a native MCP tool.
 
-The app pins **hab 1.12.0**. Prefer `hab_run(args=[...])`: each argument stays literal,
+The app pins **hab 1.12.1**. Prefer `hab_run(args=[...])`: each argument stays literal,
 including JSON, templates, apostrophes and spaces. The legacy `command` string is
 also accepted; pass exactly one form. The gateway defaults to JSON and disables
 CLI update checks. Named contexts are for standalone HAB logins. The gateway
@@ -345,6 +345,12 @@ The default deadline is 60 seconds, including reload
 waits; `timeout_seconds` allows 1–120. On timeout, cancellation or an output-limit
 failure, inspect state before retrying a mutation. Prefer dedicated ESPHome tools
 for long builds/uploads/logs. JSON streams are NDJSON, not one final envelope.
+
+For editor-managed script creation, updates and action edits, HAB saves once
+and leaves the reload to Core. It checks `script/config` for up to five seconds.
+If `warnings` includes `Script saved, activation unverified.`, report the save
+as successful and activation as unknown. Use read-only checks; do not repeat
+the save or call `script.reload` in response to the warning.
 
 ### When to Use hab_run vs Other MCP Tools
 

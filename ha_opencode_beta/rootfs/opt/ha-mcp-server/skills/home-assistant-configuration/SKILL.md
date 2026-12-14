@@ -80,6 +80,11 @@ Frequently-changed areas worth double-checking:
    uncertain steps. If native activation did not occur, obtain approval before a
    separately supported reload.
 
+For script saves, HAB lets Core reload and checks the loaded configuration.
+`Script saved, activation unverified.` means the save succeeded. Check persistence
+and activation separately with read-only tools; do not save or reload again
+because of this warning.
+
 ## Writing YAML files safely
 
 `write_config_safe` and `patch_config_safe` are the sanctioned direct-file write

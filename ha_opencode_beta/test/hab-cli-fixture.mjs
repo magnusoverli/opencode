@@ -82,6 +82,8 @@ const states = () => [
 ];
 let registryWrites = 0, registrySaveMode = "normal", registryReadFailure = false, typedAction, holdStateRead;
 let rendered = false, responseRequested = false;
+let storedScript = { alias: "Original", mode: "single", sequence: [{ delay: "00:00:01" }] };
+let scriptSaves = 0, activationChecks = 0, activationUnavailable = false;
 const server = createServer(async (req, res) => {
   if (req.url === "/api/hassio_ingress/fixture/api/stats") {
     checkIngress(req);
@@ -96,6 +98,13 @@ const server = createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
+  if (req.url === "/core/api/config/script/config/fixture") {
+    if (req.method === "GET") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(storedScript));
+    assert.equal(req.method, "POST");
+    scriptSaves++;
+    storedScript = body;
+    return res.writeHead(200, { "content-type": "application/json" }).end('{"result":"ok"}');
+  }
   if (req.url === "/core/api/states") {
     const snapshot = states();
     const complete = () => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(snapshot));
@@ -161,6 +170,12 @@ websocket.on("connection", (socket, req) => {
     const reply = (result) => socket.send(JSON.stringify({ id: data.id, type: "result", success: true, result }));
     const reject = () => socket.send(JSON.stringify({ id: data.id, type: "result", success: false, error: { code: "fixture_rejection", message: "Synthetic registry failure" } }));
     if (data.type === "get_states") return reply(states());
+    if (data.type === "script/config") {
+      assert.equal(data.entity_id, "script.fixture");
+      activationChecks++;
+      if (activationUnavailable) return reject();
+      return reply({ config: storedScript });
+    }
     if (data.type === "supervisor/api") {
       assert.equal(req.url, "/api/websocket");
       if (data.endpoint === "/ingress/session") return reply({ session: "fixture-session" });
@@ -255,7 +270,23 @@ try {
   };
   const payload = (result) => JSON.parse(result.content[0].text);
   const version = payload(await call(["version"]));
-  assert.equal(version.data.data.version, "1.12.0");
+  assert.equal(version.data.data.version, "1.12.1");
+  // Core owns the reload. Any extra service call falls through to violations.
+  const readScript = async () => payload(await call(["script", "get", "script.fixture"])).data.data;
+  const beforeScript = await readScript();
+  assert.deepEqual(beforeScript, storedScript);
+  for (const unavailable of [false, true]) {
+    activationUnavailable = unavailable;
+    const edited = { ...beforeScript, alias: unavailable ? "Unverified" : "Updated" };
+    const beforeSaves = scriptSaves, beforeChecks = activationChecks;
+    const result = payload(await call(["script", "update", "script.fixture", "--data", JSON.stringify(edited)])).data;
+    assert.equal(result.success, true);
+    assert.deepEqual(result.warnings, unavailable ? ["Script saved, activation unverified."] : []);
+    assert.equal(scriptSaves, beforeSaves + 1);
+    assert.ok(activationChecks > beforeChecks);
+    assert.deepEqual(await readScript(), edited);
+    assert.deepEqual(violations, []);
+  }
   const root = await call(["schema"]);
   assert.ok(root.content[0].text.length < 15000);
   assert.equal(payload(root).data.metadata.compact_schema, true);

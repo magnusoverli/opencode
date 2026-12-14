@@ -18,21 +18,21 @@ const pinnedDeltas = new Map(Object.entries({
   "lib/agent-capabilities.js": ["d6953e68b0aa457924e3351b21fea519422c073386937103e6531ab6a9b8ae83", "e88697a86dc443c52eb630dc1751ebdd0ba6b310f42a8d0522a2f24618aec41f"],
   "lib/ha-native-mcp.js": ["fd1b402f2901bf4c102eda05e051cf5d5b13cfeac9dcc79592551209f5a8d959", "dc3dfec45a39d183f56b30d463d158de186cf59eb3ebd2f08285a2f200e2bb59"],
   "test/agent-capabilities.test.js": ["c2112f42136a9aa9026cc22ab777298cb131692fec4469d1fe871022b58cb0f4", "3899c24a9d11368140c5217f5158e42841be828611b22492287ad4701481006b"],
-  // HAB 1.12.0: ingress routing, command discovery and task-specific guidance.
-  "AGENTS.md": ["c3aeaee03a6dac34ed59dae49cf11b1e2200e44a61db9ee34a166cecbf87d5c9", "94ff6a1785653175ce1d7de89e70ddd6766841353fa3da40755e94aef97b8912"],
-  "INSTRUCTIONS.md": ["c43b6161c8df76b4f28fca010974df5b1defc4ebe6a1d6b2aece6de2d7c807b8", "a47eff1f6e3fbaa179e9a492509fbf51b06ca8b49cdd69d263e898c5353aefa6"],
-  "MCP_PROFILE_FULL.md": ["d97ec98532e372fcad88e14afb3d9a655c4affff0afd9752d3de2f7f7d41f348", "0ce75f6aa14994d51761deaeedc3a0b8f3e2f56041af4214c691401f0854b103"],
-  "index.js": ["3d61bfbae65273276165911dbe26b9f9711a31e3f9cbbc08201b966b9f700521", "2011909c1544c49a58e6540768166863c880b12a3bc121b8cb8ba1e1bf10da6b"],
+  // HAB 1.12.1: ingress routing, command discovery and single-save script guidance.
+  "AGENTS.md": ["c3aeaee03a6dac34ed59dae49cf11b1e2200e44a61db9ee34a166cecbf87d5c9", "fe72e7348af5245cb74e0f2e2faaf3b9e3bf04d232aab5118fd59099a995cd22"],
+  "INSTRUCTIONS.md": ["c43b6161c8df76b4f28fca010974df5b1defc4ebe6a1d6b2aece6de2d7c807b8", "11e33e94712508f18fe2ceaf0e799ad876edb32f059356a023341ba9322eebd8"],
+  "MCP_PROFILE_FULL.md": ["d97ec98532e372fcad88e14afb3d9a655c4affff0afd9752d3de2f7f7d41f348", "6c8ee79177dbae34e22f2d258bf72f3b59edebae207471462ffa3535252b0bc5"],
+  "index.js": ["3d61bfbae65273276165911dbe26b9f9711a31e3f9cbbc08201b966b9f700521", "56eaeb45a524d217e64a17a69746392261c9447397c10adfacae70ad3e646b13"],
   "lib/hab-cli.js": ["98a88f4968704ddd11b4ecf916c810c46d8c068f8bb22c2e4044bfdd767ab64a", "17db40bd1173ba31600d17dc0b604c8ad52da51f8d36265f2ec7f6d835341d2c"],
   "test/hab-cli.test.js": ["75f8b3cd873b44838997eed34b5af2536cef2d318203f6a853a7e15a200bf886", "e3472d59bb69b91f03392a48ab3889aa43298e16e4c20b158599ee6028c70776"],
-  "skills/home-assistant-configuration/SKILL.md": ["90b5d80f2f036d111edb504ab6cbd85c4be6563d0cffb70a2eb2b0d935e17072", "2751d7aa20e8e6477d34a17aa84413169fdc33afb178c902e551e2f228839a01"],
+  "skills/home-assistant-configuration/SKILL.md": ["90b5d80f2f036d111edb504ab6cbd85c4be6563d0cffb70a2eb2b0d935e17072", "966e42862240c1be2387e26b90e67e4e69a37b35abba60c1e65384757991fc04"],
   "skills/home-assistant-development/SKILL.md": ["0c5e2d6a5c588cc3e3f90ed79feed4aeecb7e978f52887b6f5842f875f8731ba", "4816c2d40d9757163abf41370e133ec589ebaad89e6bc4f125042c858fa673f2"],
   "skills/home-assistant-troubleshooting/SKILL.md": ["e3d84a0858f36e5b4317c56a733ed87b3f646d354ddb4a5a5a411f2eba4ccbfd", "36fa3f1664c0fa0d76dbb9f2bc7756a1af9fb8ea46676b4bab1910c9539569b3"],
   "skills/home-assistant-zigbee-esphome/SKILL.md": ["bf157b774ba9459677cbb8ec3671db76d5df0a02ccbd770cab7fe7bfb26fb225", "3db89ae69f0e1be763fa0ef3e541d0083465a9f7884a1a2e4f7910e11150f261"],
 }).map(([file, hashes]) => [`rootfs/opt/ha-mcp-server/${file}`, hashes]));
 pinnedDeltas.set("test/hab-cli-fixture.mjs", [
   "cb036c26bbfa93d9a1d3af5eea0bea29d067a024300c8906eb4481d28d3075d4",
-  "2a7efa10a2dd3d2575b820336d35f6430bc7fa041c03ae95efd2f1aaecf02414",
+  "1901c2990170fe23ef16d81e3bbcc33097d06fbc3af0bc3b1f819483978e32d3",
 ]);
 // #207: keep uv's interpreter and executable links outside protected state.
 pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/secure-launcher.c", [
@@ -90,8 +90,8 @@ const reviewed = new Map([
     .replace("OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode}", "OPENCODE_DECISION_NOTES_DIR:-/homeassistant/opencode_beta}")],
   ["rootfs/opt/ha-lsp-server/server.js", patternChannel],
   ["Dockerfile", source => source
-    .replace("ARG HAB_VERSION=1.10.0", "ARG HAB_VERSION=1.12.0")
-    .replace("ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2", "ARG HAB_REVISION=02deba5ee35c006c32ce0e882f4a08f316f9eabb")],
+    .replace("ARG HAB_VERSION=1.10.0", "ARG HAB_VERSION=1.12.1")
+    .replace("ARG HAB_REVISION=7c2883b7cca0d57db87eea82ed7e8dfefcbcceb2", "ARG HAB_REVISION=822acf9f8fedbc6bd00957132feabfb1988d24a1")],
   ["rootfs/opt/opencode-assist/install.py", source => source.replace('OWNER = "ha_opencode"', 'OWNER = "ha_opencode_beta"')],
   ["rootfs/opt/opencode-v2-homeassistant/mcp-startup.js", source => source
     .replace('state.channel !== "stable"', 'state.channel !== "beta"')

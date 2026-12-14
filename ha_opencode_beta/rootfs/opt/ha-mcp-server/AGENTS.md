@@ -206,7 +206,7 @@ remains unavailable, report the limitation rather than working around it.
 
 ### 3. hab CLI (Home Assistant Builder)
 
-**HAB 1.12.0 is the administration CLI.** Use `hab_run` when advertised by the
+**HAB 1.12.1 is the administration CLI.** Use `hab_run` when advertised by the
 full MCP profile: the sidecar targets this installation; do not use shell HAB,
 `auth`, `--context` or self-update. For dashboard/helper reads covered by
 `hab_run_read_only`, prefer that narrower tool. If only the read-only tool is
