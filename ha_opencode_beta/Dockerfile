@@ -265,6 +265,7 @@ RUN apt-get update \
 # Copy package.json files first for better layer caching
 # Changes to server code won't invalidate npm install cache
 COPY rootfs/opt/opencode-v2-homeassistant/package*.json /opt/opencode-v2-homeassistant/
+COPY rootfs/opt/opencode-v2-homeassistant/scripts/patch-pacote.js /opt/opencode-v2-homeassistant/scripts/
 COPY rootfs/opt/ha-mcp-server/package*.json /opt/ha-mcp-server/
 COPY rootfs/opt/ha-lsp-server/package*.json /opt/ha-lsp-server/
 COPY rootfs/opt/ppq-private-runtime/package*.json /opt/ppq-private-runtime/

@@ -59,6 +59,15 @@ pinnedDeltas.set("rootfs/opt/ha-mcp-server/test/supervisor-app-management.test.j
   "900d8b94564aaf54a59205b9ca41b363010b4f0326b84a44d6a78093a45bd0fc",
   "8db1d834e1f298a789010d30b2a26bfeba98e9ef7f50fd2936904cb0f5a8d551",
 ]);
+// Production audit refresh: lock the reviewed package trees, not just ranges.
+for (const [file, stableHash, betaHash] of [
+  ["ha-mcp-server/package-lock.json", "b6356b2c6615d2e7d977adca511303837bcc276628553b80098fcc8e299481c4", "384ac32cedbedaa8a91821224e92dd54f1ef2599c8bf1731574dd168e7e78c62"],
+  ["ppq-private-runtime/package-lock.json", "93119143e0299d084336a64c6c454db6927d5ba6fe2d4e82579dc370f5c096f9", "ac9e2d39abede96d396a93111ddb57014f1cabb124965c02d93cdcfd52a6f6db"],
+  ["openchamber/security-overrides.json", "e8f8a4376607f37f465e6345d1c7219699bc225978daaaadfa4b407a1311b0b9", "65c5987d829ee347dc3e387ca7bd8e01a7500d3bf27da61e4e76f0b560cd9efa"],
+  ["openchamber/security.bun.lock", "99bce795f2e15c5dffae7a56eb1e3d2898eaafb246a9c1e7a54c35dccfadb11b", "9e9aab1cf7d7a5b8a0105fdbea6bf3277be2d027a96e1835282416ccdf502808"],
+  ["opencode-v2-homeassistant/package.json", "3ebc328ee6b73d43b661320cc5abfc532e688fbb284c6c847a89101273e36104", "ddb211313412fc363cf109a8107fcd4cfe291b1e05261eed1341f3e48e0b0a08"],
+  ["opencode-v2-homeassistant/package-lock.json", "1b9bb566b6dd395068aacecceb87bdd05b88a0d82f0dd93bfe0991cd3d24f222", "964793ffeb80c84cc9f4062db9206b3c594de00c1de664233af62d6ff82bc984"],
+]) pinnedDeltas.set(`rootfs/opt/${file}`, [stableHash, betaHash]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")
@@ -84,7 +93,11 @@ test("beta carries every shared stable runtime/build file except reviewed diverg
         pinnedDeltas.get(relative), `Review the pinned changes in ${relative}`);
       continue;
     }
-    const expected = reviewed.has(relative) ? reviewed.get(relative)(stable(relative)) : stable(relative);
+    let expected = reviewed.has(relative) ? reviewed.get(relative)(stable(relative)) : stable(relative);
+    if (relative === "Dockerfile") {
+      expected = expected.replace("COPY rootfs/opt/ha-mcp-server/package*.json",
+        "COPY rootfs/opt/opencode-v2-homeassistant/scripts/patch-pacote.js /opt/opencode-v2-homeassistant/scripts/\nCOPY rootfs/opt/ha-mcp-server/package*.json");
+    }
     assert.equal(current, expected, `Unreviewed stable/beta divergence: ${relative}`);
   }
   for (const file of reviewed.keys()) {

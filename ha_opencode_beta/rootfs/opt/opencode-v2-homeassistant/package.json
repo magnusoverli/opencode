@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/patch-pacote.js",
     "test": "node --test ../../../test/opencode-v2-*.test.js",
     "verify:versions": "node scripts/verify-versions.js"
   },
@@ -15,8 +16,11 @@
     "yaml": "2.9.1"
   },
   "overrides": {
+    "cross-spawn": "7.1.2",
     "glob": "14.0.6",
-    "minimatch": "11.0.9"
+    "minimatch": "11.0.13",
+    "node-gyp": "13.2.0",
+    "tar": "8.1.8"
   },
   "devDependencies": {
     "@opencode-ai/cli": "0.0.0-beta-18684",
