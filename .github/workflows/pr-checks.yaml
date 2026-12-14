@@ -14,6 +14,16 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Channel to check (auto: beta on beta/* branches and beta-v* tags, both elsewhere)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - beta
+          - stable
+          - both
 
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number || github.ref }}
@@ -32,6 +42,7 @@ jobs:
       - id: channels
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CHECK_CHANNEL: ${{ inputs.channel }}
         run: node scripts/ci-channels.mjs "$BASE"
 
   contracts:
@@ -68,6 +79,9 @@ jobs:
           node-version: 26.13.1
       - name: HA-facing MCP discovery and service lifecycle contracts
         run: node --test scripts/ha-facing-discovery.test.mjs scripts/ci-channels.test.mjs
+
+      - name: Exercise the shared ingress fixture against both patchers
+        run: node --test ha_opencode/test/openchamber-ingress-patch.test.js ha_opencode_beta/test/openchamber-ingress-patch.test.js
 
       - name: Assert beta retains the reviewed stable baseline
         run: node --test ha_opencode_beta/test/stable-baseline.test.js
