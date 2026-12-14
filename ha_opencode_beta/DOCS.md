@@ -1624,9 +1624,18 @@ managed read-only agent. Application remains full-profile only:
 
 | Tool | Behavior |
 | --- | --- |
-| `supervisor_app_inspect` | Returns display name (slug fallback), state, opaque revision and redacted options. `option_states` distinguishes visible, withheld and unset fields. |
+| `supervisor_app_inspect` | Returns display name (slug fallback), state, opaque revision, `declared_network` and redacted options. `option_states` distinguishes visible, withheld and unset fields. |
 | `supervisor_app_preview` | Validates a revision-bound object merge and returns a field-level before/after `diff` inside the bound `review`. Lifecycle previews describe current and expected state. Creates an expiring in-memory plan, without saving options or changing lifecycle. |
 | `supervisor_app_apply` | Requires an apply-capable agent, full profile, native permission approval, and the exact preview ID and review object. Rechecks the source and verifies readback. |
+
+For an **address already in use** error, inspect each suspected app and compare
+`declared_network.mappings` by `host_port` and `protocol`, not `container_port`.
+A null host port is unpublished. Null `mappings` means unavailable; an empty
+list with `complete: true` means no declared mappings. `complete: false` also
+flags malformed entries or the 64-entry limit. `host_network: true` means the
+app can listen directly on the host. A declaration does not prove a listener
+is running. Dynamic bindings such as Tailscale services may only be visible
+in that app's own configuration. Check the app logs before assigning a cause.
 
 Only `log_level` strings whose Supervisor select schema contains exclusively
 standard log levels are visible. Free-form strings (including `ignore_pattern`),

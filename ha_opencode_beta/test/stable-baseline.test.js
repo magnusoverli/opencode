@@ -50,6 +50,15 @@ pinnedDeltas.set("rootfs/opt/openchamber/workspace-recovery/workspaceRecovery.ts
   "7abfde82e97cbd64bc1eb5685a56f53a43ac260c1afef0dea53aee2ea52d0356",
   "e66b27be0634c5a76ea659af18a5db8c83dcb95092fa0d6c203e2162789d1093",
 ]);
+// #242: expose only bounded, declared port mappings through inspection.
+pinnedDeltas.set("rootfs/opt/ha-mcp-server/lib/supervisor-app-management.js", [
+  "15a57cd6e50333e8c94a7273e44272a2f960d56580905d10e8328df5fada8ca5",
+  "99d5de2f905b2bf0800d48654cb3396536b97fb44cc25761156fc0bab843df4c",
+]);
+pinnedDeltas.set("rootfs/opt/ha-mcp-server/test/supervisor-app-management.test.js", [
+  "900d8b94564aaf54a59205b9ca41b363010b4f0326b84a44d6a78093a45bd0fc",
+  "8db1d834e1f298a789010d30b2a26bfeba98e9ef7f50fd2936904cb0f5a8d551",
+]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source
     .replace("ADDON_CHANNEL=stable", "ADDON_CHANNEL=beta")
