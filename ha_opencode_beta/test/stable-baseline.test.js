@@ -93,6 +93,11 @@ for (const [file, stableHash, betaHash] of [
   ["openchamber/patch-security-dependencies.cjs", "77dfb51171f0f9012317d72037ac498c2f9c069846eb337eef5df891a4a80ad3", "a59f348f8695e66129f1ea49585a856849120a1f267c0be0caab35d95ea069b3"],
   ["openchamber/patch-usage-model.cjs", "d7fba4903a18dba8250726175f350c46616579aafb7265ab89a918908a66830e", "7e4dab3b61b351ca32310ac0294f7e939b8264707e039cea5986258041402d55"],
 ]) pinnedDeltas.set(`rootfs/opt/${file}`, [stableHash, betaHash]);
+// Read-only local storage and quota reporting (#236 and #248).
+pinnedDeltas.set("rootfs/usr/local/bin/opencode", [
+  "8ed419a08d4d0cc2b8b36dbc1e0cf4acb8ca89d33c4151b39e48a152ae1b2431",
+  "884e763dac7410237ab3bb9157867f86cbf984322eb1370b901f20eb6c7afbb8",
+]);
 // Managed MCP routes use private connections instead of probing a shared pool.
 pinnedDeltas.set("rootfs/opt/opencode-v2-homeassistant/plugin.js", [
   "7ad3091f48b4d6f22a7234734ed02ad1c2b514905a4ce8e2e6c015f73900197c",

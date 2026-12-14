@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.6.0b2
+
+- Remove the Bashio and s6-overlay startup deprecation warnings. The same 14 services are registered in the current s6 user bundle.
+- Connect directly to the bundled and native Home Assistant MCP servers without first trying an incompatible shared connection. This avoids a second initialization and the `mcp pool ignored` warning for these servers.
+- Add `opencode diagnostics backup` and `opencode diagnostics quota` in the app terminal. These read-only reports help investigate [backup timeouts](https://github.com/magnusoverli/opencode/issues/236) and [free-message limits](https://github.com/magnusoverli/opencode/issues/248) without sharing account identifiers or file names. Both issues remain open.
+- Explain HAB's `supervisor/api` requests and OpenChamber's optional bridge check in the [troubleshooting notes](https://github.com/magnusoverli/opencode/blob/beta-v3.6.0b2/ha_opencode_beta/DOCS.md#beta-diagnostics).
+
+Existing beta users can update in place. OpenCode and its plugin stay at **2.5.1**, OpenChamber at **2.10.0**, and HAB at **1.12.1**.
+
 ## 3.6.0b1
 
 - Update OpenCode and its plugin to **2.5.1** and OpenChamber to **2.10.0**. Existing 3.6.0b0 installations can upgrade in place. HAB stays at 1.12.1.

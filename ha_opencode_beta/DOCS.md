@@ -1630,6 +1630,46 @@ inventory is full.
    Check the returned status and validation. If refused again, inspect the cause
    rather than clearing more history automatically.
 
+### Beta diagnostics
+
+From **3.6.0b2**, run these commands in the app's root terminal. Each prints
+one JSON report with UTC time, the channel and version recorded at startup,
+and the managed server's status and verified version when reachable.
+
+- `opencode diagnostics backup` reports the apparent size of `/data` before
+  exclusions and compression, and space available on that filesystem, in bytes.
+  This is **not** the backup archive size or free space at the backup destination.
+  The scan reads metadata only, skips symlink targets and other filesystems,
+  and stops after 15 seconds. `null` means unknown. For `finishing_file` errors,
+  include the Supervisor version, default destination type (local or network)
+  and approximate size of a comparable successful backup. Report the first
+  startup error after a restore separately from any subsequent 8099 errors.
+- `opencode diagnostics quota` asks the running server for its usage limits.
+  It reports whether OpenCode returned data, whether Go information is present
+  and how many budgets were returned. `not_reported` means the server returned
+  no data; `unavailable` means the check failed. OpenCode 2.5.1 doesn't expose
+  a daily free-message meter here. Missing Go data or zero budgets says nothing
+  about remaining free messages. Compare UTC against the host and test the
+  same explicit model, runtime version, sign-in method, workspace and network
+  at about the same time. Share only the report, model and outcome, not raw
+  API responses, credentials or account details.
+
+**Blocked `supervisor/api` WebSocket messages.** In HAB 1.12.1, a single
+`capability probe` can make five such requests through Supervisor's Core
+proxy: one for Supervisor information and four for ESPHome variants. Ordinary
+HAB app lookups can also use this restricted command. Match timestamps to
+the triggering command. Use `get_supervisor_health`, `supervisor_app_inspect`
+or `get_backup_posture` for the corresponding checks. App ingress and ESPHome
+use the separate configured Home Assistant access token. A blocked request
+doesn't justify broadening access or retrying a write.
+
+**OpenChamber `POST /api/rpc/openchamber/prove` returns 400.** OpenChamber
+checks for its optional bridge on an externally managed OpenCode server.
+`rpc.unavailable` with no `openchamber` plugin listed is expected with the
+default add-on plugins. The bridge is separate from Home Assistant MCP and
+client pairing. A 400 alone doesn't identify the cause. If a feature fails,
+record the time, action and error type without sharing request bodies.
+
 ### Read-only HAB and Supervisor app operations
 
 The full profile offers `hab_run_read_only` separately from `hab_run`. Its
