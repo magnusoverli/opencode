@@ -103,9 +103,14 @@ failed turns in its history; the adapter preserves HA's history and current call
 context. HA's MCP Server **Read-only** setting does not filter this companion's
 directly selected AI tools.
 
-Requests are bounded to two minutes, eight concurrent generations, 128 selected
-tools, 32 tool calls, 256 history messages and a 512 KiB request body. Oversized
+Requests are bounded to two minutes, eight concurrent generations, 512 selected
+tools, 32 calls including searches, 256 history messages and a 512 KiB request body. Oversized
 history fails explicitly instead of being silently compacted outside HA.
+Up to 128 tools are supplied directly. Above that, the model searches the
+selected catalog by name or keywords, eight matches at a time. The 32 most
+recent matches stay available for that request. Search runs inside the app;
+only actual HA tool calls reach the companion, with the original caller context.
+
 Device control adds exposed entities to the system prompt and can add one tool
 per exposed script. If the Core log reports `too_many_tools`, select fewer APIs
 or expose fewer scripts. For `request_too_large`, start a new conversation or

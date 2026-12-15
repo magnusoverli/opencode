@@ -1,17 +1,18 @@
 import { Rpc } from "@opencode/plugin/rpc";
 
 export const MAX_REQUEST_BYTES = 524288;
-export const MAX_TOOLS = 128;
+export const MAX_TOOLS = 512;
+export const DIRECT_TOOL_LIMIT = 128;
 export const MAX_MESSAGES = 256;
 export const MAX_DESCRIPTION = 131072;
 // HA prefixes entity-derived names with an integration and sometimes an API
 // namespace. Only our short request-scoped aliases reach provider tool fields.
-const maxToolName = 512;
-export const validToolName = name => typeof name === "string" && name.length <= maxToolName && /^[A-Za-z0-9_-]+$/.test(name);
+export const MAX_TOOL_NAME = 512;
+export const validToolName = name => typeof name === "string" && name.length <= MAX_TOOL_NAME && /^[A-Za-z0-9_-]+$/.test(name);
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", properties, required, additionalProperties: false });
 const id = { type: "string", minLength: 1, maxLength: 128 };
 const tool = object({
-  name: { type: "string", minLength: 1, maxLength: maxToolName },
+  name: { type: "string", minLength: 1, maxLength: MAX_TOOL_NAME },
   description: { type: "string", maxLength: MAX_DESCRIPTION },
   parameters: { type: "object" },
 });

@@ -3,6 +3,74 @@ import { test } from "node:test";
 import { AssistRpc } from "../rootfs/opt/opencode-v2-homeassistant/assist-rpc.js";
 import { startAssistFixture } from "./helpers/assist-fixture.mjs";
 
+test("large Assist catalogs search locally and dispatch only selected tools in the right session (#258)", { timeout: 45000 }, async t => {
+  const catalogs = [
+    { label: "alpha", size: 215, query: { query: "network overview" } },
+    { label: "beta", size: 512, query: { query: "*", offset: 504 } },
+  ];
+  const fixture = await startAssistFixture((body, emit) => {
+    const label = body.messages.find(message => message.role === "user").content;
+    const catalog = catalogs.find(entry => entry.label === label);
+    const step = body.messages.filter(message => message.role === "tool").length;
+    const functions = body.tools.map(tool => tool.function);
+    const fn = step === 0 ? functions[0] : functions.find(tool => tool.description.startsWith(`${label}__network:`));
+    if (step >= 2 || !fn) {
+      emit({ role: "assistant", content: body.messages.at(-1).content }); emit({}, "stop"); return;
+    }
+    const args = step === 0 ? catalog.query : { name: label };
+    emit({ tool_calls: [{ index: 0, id: `call_${label}_${step}`, type: "function",
+      function: { name: fn.name, arguments: JSON.stringify(args) } }] });
+    emit({}, "tool_calls");
+  });
+  t.after(() => fixture.close());
+  const { client } = fixture;
+  const rpc = client.rpc(AssistRpc);
+  await Promise.all(catalogs.map(async ({ label, size }) => {
+    const session = await client.session.create({ title: "Large HA catalog", agent: "home-assistant-assist",
+      permissions: [{ action: "*", resource: "*", effect: "deny" }] });
+    let requestID;
+    try {
+      // Realistic catalog size: registering every schema before the context
+      // hook would overflow this fixture's 32k model even on the first turn.
+      const tools = Array.from({ length: size - 1 }, (_, i) => ({ name: `${label}__fixture_${i}`,
+        description: "Read fixture data. ".repeat(size === 215 ? 70 : 30), parameters: { type: "object", properties: {} } }));
+      tools.push({ name: `${label}__network`, description: "Read network overview",
+        parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } });
+      const prepared = await rpc.prepare({ sessionID: session.id, system: "Only use the selected tools", tools,
+        messages: [{ role: "user", content: [{ type: "text", text: label }] }] });
+      requestID = prepared.requestID;
+      await client.session.update({ sessionID: session.id, permissions: prepared.permissions });
+      await rpc.start({ requestID });
+      const events = [];
+      const signal = AbortSignal.timeout(15000);
+      while (!events.some(event => event.type === "done")) {
+        const batch = await rpc.poll({ requestID }, { signal });
+        for (const event of batch.events) {
+          events.push(event);
+          assert.notEqual(event.type, "error", event.code);
+          if (event.type !== "tool_call") continue;
+          assert.equal(event.name, `${label}__network`);
+          assert.deepEqual(event.arguments, { name: label });
+          await rpc.result({ requestID, callID: event.id, result: { data: `${label} result`, error: false } });
+        }
+      }
+      assert.equal(events.filter(event => event.type === "tool_call").length, 1);
+      assert.ok(events.some(event => event.text?.includes(`${label} result`)));
+      const turns = fixture.requests.filter(body => body.messages.some(message => message.role === "user" && message.content === label));
+      assert.deepEqual(turns.map(turn => turn.tools.length), label === "alpha" ? [1, 2, 2] : [1, 9, 9]);
+      for (const turn of turns) {
+        for (const { function: fn } of turn.tools) {
+          assert.match(fn.name, /^ha_[a-f0-9]{32}_\d+$/);
+          assert.ok(fn.description.startsWith("Search the selected") || fn.description.startsWith(`${label}__`));
+        }
+      }
+    } finally {
+      if (requestID) await rpc.release({ requestID });
+      await client.session.remove({ sessionID: session.id });
+    }
+  }));
+});
+
 test("Assist adapter proves scoped structured calls, streamed text and cancellation with pinned V2", { timeout: 45000 }, async () => {
   const fixture = await startAssistFixture(async (body, emit) => {
     const result = body.messages.findLast(({ role }) => role === "tool");

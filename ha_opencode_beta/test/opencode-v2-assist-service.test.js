@@ -89,7 +89,7 @@ test("scoped HTTP facade uses the managed workspace's model, streams and removes
     const before = fixture.requests.length;
     const tool = { name: "FixtureRead", description: "private fixture description", parameters: { type: "object" } };
     for (const [changes, code] of [
-      [{ tools: Array.from({ length: 129 }, (_, i) => ({ ...tool, name: `script__fixture_${i}` })) }, "too_many_tools"],
+      [{ tools: Array.from({ length: 513 }, (_, i) => ({ ...tool, name: `script__fixture_${i}` })) }, "too_many_tools"],
       [{ tools: [tool, tool] }, "invalid_tool_name"],
       [{ tools: [{ ...tool, name: "a".repeat(513) }] }, "invalid_tool_name"],
       [{ tools: [{ ...tool, name: "private.invalid" }] }, "invalid_tool_name"],

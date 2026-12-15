@@ -255,10 +255,13 @@ OpenCode Assist** uses the same Supervisor discovery flow.
 **3.2.0b6** removes the redundant Assist setup header from both Ingress interfaces.
 Use Home Assistant's discovered integration or **Add integration** for setup.
 Companion **0.1.0b9** reports AI tool and request limits in the Core log.
-The beta accepts long HA script tool names and large Device control prompts
-within the 512 KiB request limit. If you see `too_many_tools`, select fewer APIs
-or expose fewer scripts (128 tools total). Start a new conversation after changing
-exposure. **Restart Home Assistant Core** after the app updates the companion.
+From **3.6.1b0**, select up to 512 tools across APIs within the 512 KiB request
+limit. Up to 128 tools go directly to the model. For larger selections such as
+Spook plus Device control, the model first searches the selected catalog for
+matching functions. This can add a model round trip. HA still checks permissions
+and executes the calls. If you see `too_many_tools`, select fewer APIs or tools.
+Start a new conversation after changing exposure. **Restart Home Assistant Core**
+after the app updates the companion.
 
 API choices come from HA's current registry and default to none; select Assist
 explicitly for home control. Select the resulting conversation entity in your

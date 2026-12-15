@@ -11,23 +11,23 @@ const repo = resolve(__dirname, "../..");
 const beta = file => readFileSync(join(repo, "ha_opencode_beta", file), "utf8").replace(/\r\n/g, "\n");
 const stable = file => readFileSync(join(repo, "ha_opencode", file), "utf8").replace(/\r\n/g, "\n");
 const patternChannel = source => source.replace("/main/ha_opencode/rootfs/", "/main/ha_opencode_beta/rootfs/");
-// #258: HA tool aliases, exposed-entity prompts and bounded validation errors.
+// #258: HA catalog search, scoped aliases, exposed-entity prompts and bounded validation errors.
 const pinnedDeltas = new Map([
   ["rootfs/opt/opencode-v2-homeassistant/assist-rpc.js", [
     "22a2acedc9374dea710ab31c9468ca941139bf82d5abebec70c85ed62b895c9c",
-    "421f0c912092aafe87c48b6dde9da0b2232acb99b362c594d49064243c1fddfa"]],
+    "66188295698735302b7ee97627b298a0bc63d65c40cbf1ca9490b5962839a407"]],
   ["rootfs/opt/opencode-v2-homeassistant/assist-runtime.js", [
     "9e26b2066c67a2a8bc17bb399d3faec86336a64fa4dd832198475466a0944477",
-    "7e49cba5c3cdce5adf18ece18e645a183462fabedefb6df3ac64032258c49be6"]],
+    "f9406191c8ea4a241910a2846e9df73360745e88653eb5f742681f8e5c0ccb01"]],
   ["rootfs/opt/opencode-v2-homeassistant/assist-service.js", [
     "f646f8c08a8d1dd980dd193b22151c55ee0101ceffeddce83f89f13407b4fc9d",
     "5d949ea18d61f7913f98b797710fa285afa82258c47750b1fe1f79801f2e2f03"]],
   ["rootfs/opt/opencode-assist/custom_components/opencode_assist/client.py", [
     "cd24c2e6f7b3abfce4243f3065d1aff305ef5cf841c70b9cf086606b09136185",
-    "f4d1cc5c1f9d34b5ad027adc12d4fcb2512c132f7ee5847185a6dcc2ea409e09"]],
+    "fe2fec39d5fb38d65227a50744654a79c6787ac374b3a0f01c4a362788d0b460"]],
   ["rootfs/opt/opencode-assist/custom_components/opencode_assist/README.md", [
     "cb27f858a9dc26983d0fe0520e15fa50df7ba460f41723cee84a88038081f3fd",
-    "f975c798d5242b44cefdaf3c2373f644af4ff936a221b768e71fb1b03ef4cdd3"]],
+    "b607e3f38cc22ec3ca505376ea358201a1ce1fdfa27317ce59e8c7d9a5cacaa0"]],
 ]);
 const reviewed = new Map([
   ["rootfs/etc/s6-overlay/s6-rc.d/ha-opencode-v2-mcp-sidecar/run", source => source

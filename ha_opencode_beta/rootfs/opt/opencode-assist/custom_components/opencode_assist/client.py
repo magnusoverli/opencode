@@ -14,7 +14,7 @@ _ERROR_MESSAGES = {
     "assist_plugin_failed": "OpenCode Assist failed to initialize",
     "model_catalog_not_ready": "The selected OpenCode Assist model is not available yet",
     "unsupported_model": "The selected OpenCode Assist model is unsupported",
-    "too_many_tools": "OpenCode Assist supports up to 128 tools. Select fewer AI tools or expose fewer scripts.",
+    "too_many_tools": "OpenCode Assist supports up to 512 tools. Select fewer AI tools or expose fewer scripts.",
     "history_too_long": "OpenCode Assist supports up to 256 messages. Start a new conversation.",
     "invalid_tool_name": "An AI tool name is invalid or duplicated.",
     "invalid_tool_description": "An AI tool description is invalid or exceeds 131072 characters.",
