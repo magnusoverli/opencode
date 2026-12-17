@@ -259,7 +259,7 @@ RUN ARCH=$([ "$BUILD_ARCH" = "aarch64" ] && echo "arm64" || echo "amd64") \
     && curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 120 \
         "https://github.com/cli/cli/releases/download/${GH_VERSION}/gh_${GH_VERSION#v}_linux_${ARCH}.tar.gz" -o /tmp/gh.tar.gz \
     && tar -xzf /tmp/gh.tar.gz -C /tmp \
-    && install -m 0755 "gh_${GH_VERSION#v}_linux_${ARCH}/bin/gh" /usr/local/bin/gh \
+    && install -m 0755 "/tmp/gh_${GH_VERSION#v}_linux_${ARCH}/bin/gh" /usr/local/bin/gh \
     && rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION#v}_linux_${ARCH}" \
     && gh --version | grep -q "gh version ${GH_VERSION#v}"
 
