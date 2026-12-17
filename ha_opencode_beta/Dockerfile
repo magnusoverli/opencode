@@ -149,6 +149,8 @@ ARG TTYD_VERSION=1.7.7
 ARG TINFOIL_VERSION=1.4.0
 ARG TSX_VERSION=4.23.15
 ARG YQ_VERSION=v4.54.3
+ARG PIXI_VERSION=v0.87.0
+ARG GH_VERSION=v2.107.0
 ARG ZIGPORTER_VERSION=1.4.2
 
 # Environment for better Node.js performance
@@ -238,6 +240,28 @@ RUN ARCH=$([ "$BUILD_ARCH" = "aarch64" ] && echo "arm64" || echo "amd64") \
         "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${ARCH}" -o /usr/local/bin/yq \
     && chmod +x /usr/local/bin/yq \
     && yq --version | grep -q mikefarah
+
+# Install pixi (prefix.dev) from GitHub releases (static musl binary).
+# Pinned version; arch-mapped like other binary installs. The version assertion
+# fails the build on a truncated/HTML-error download.
+RUN ARCH=$([ "$BUILD_ARCH" = "aarch64" ] && echo "aarch64" || echo "x86_64") \
+    && curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 120 \
+        "https://github.com/prefix-dev/pixi/releases/download/${PIXI_VERSION}/pixi-${ARCH}-unknown-linux-musl.tar.gz" -o /tmp/pixi.tar.gz \
+    && tar -xzf /tmp/pixi.tar.gz -C /usr/local/bin pixi \
+    && rm -f /tmp/pixi.tar.gz \
+    && chmod +x /usr/local/bin/pixi \
+    && pixi --version | grep -q "${PIXI_VERSION#v}"
+
+# Install GitHub CLI (gh) from GitHub releases (static tar.gz binary).
+# Pinned version; arch-mapped like other binary installs. The version assertion
+# fails the build on a truncated/HTML-error download.
+RUN ARCH=$([ "$BUILD_ARCH" = "aarch64" ] && echo "arm64" || echo "amd64") \
+    && curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 120 \
+        "https://github.com/cli/cli/releases/download/${GH_VERSION}/gh_${GH_VERSION#v}_linux_${ARCH}.tar.gz" -o /tmp/gh.tar.gz \
+    && tar -xzf /tmp/gh.tar.gz -C /tmp \
+    && install -m 0755 "/tmp/gh_${GH_VERSION#v}_linux_${ARCH}/bin/gh" /usr/local/bin/gh \
+    && rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION#v}_linux_${ARCH}" \
+    && gh --version | grep -q "gh version ${GH_VERSION#v}"
 
 # Copy hab CLI binary built from source (pinned release)
 # A CLI designed for AI agents to manage HA via REST/WebSocket APIs
