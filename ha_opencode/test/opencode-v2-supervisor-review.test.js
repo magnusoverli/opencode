@@ -11,15 +11,21 @@ import { test } from "node:test";
 import { OpenCode } from "../rootfs/opt/opencode-v2-homeassistant/node_modules/@opencode/client/dist/promise/index.js";
 import { buildReadOnlyPermissions, buildManagedConfig } from "../rootfs/opt/opencode-v2-homeassistant/managed-config.js";
 import { createSupervisorAppManager } from "../rootfs/opt/ha-mcp-server/lib/supervisor-app-management.js";
+import { createBatchApprovalVerifier } from "../rootfs/opt/ha-mcp-server/lib/batch-approval.js";
 
 const runtime = fileURLToPath(new URL("../rootfs/opt/opencode-v2-homeassistant/", import.meta.url));
 const names = ["get_agent_capabilities", "supervisor_app_inspect", "supervisor_app_preview", "supervisor_app_apply"];
-const tools = names.map(name => ({ name, description: name,
-  inputSchema: { type: "object", properties: {}, additionalProperties: true } }));
+const batch = "patch_config_batch_safe";
+const tools = [...names, batch].map(name => ({ name, description: name,
+  inputSchema: name === batch ? {
+    type: "object", properties: { action: { type: "string" }, queue_sha256: { type: "string" },
+      queue_path: { type: "string" } }, additionalProperties: false,
+  } : { type: "object", properties: {}, additionalProperties: true } }));
 
 for (const codemode of [false, true]) test(`pinned runtime reports reader tools and transfers a preview to Build with separate approval (Code Mode ${codemode})`, { timeout: 45000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "supervisor-review-v2-"));
   const generations = [], nextCalls = [], calls = [];
+  const verifyApproval = createBatchApprovalVerifier();
   let backend, saves = 0;
   const info = { slug: "other", name: "Example", version: "1", state: "started",
     options: { enabled: false }, schema: [{ name: "enabled", type: "boolean" }] };
@@ -43,11 +49,17 @@ for (const codemode of [false, true]) test(`pinned runtime reports reader tools 
       case "tools/list": result = { tools }; break;
       case "tools/call": {
         const { name, arguments: args } = message.params;
+        if (name === batch && args.action === "run" && !verifyApproval(req.headers.authorization, args)) {
+          result = { isError: true, content: [{ type: "text", text: "Missing or invalid approval proof" }] };
+          break;
+        }
         calls.push(name);
         const data = name === names[0]
           ? { mcp: { scope: "configured_server_catalogue", tools: names.length, tool_names: names } }
           : name === names[1] ? await manager.inspect(args.slug)
-            : name === names[2] ? await manager.preview(args) : await manager.apply(args.preview_id, args.review);
+            : name === names[2] ? await manager.preview(args) : name === batch
+              ? { status: "running", queue_sha256: args.queue_sha256 }
+              : await manager.apply(args.preview_id, args.review);
         result = { content: [{ type: "text", text: JSON.stringify(data) }] };
         break;
       }
@@ -95,7 +107,8 @@ for (const codemode of [false, true]) test(`pinned runtime reports reader tools 
         options: { endpoint: `http://127.0.0.1:${bridge.address().port}/mcp`, codemode } }],
       permissions: [
         { action: "*", resource: "*", effect: "allow" },
-        ...buildManagedConfig().permissions.filter(rule => rule.action === "homeassistant_supervisor_app_apply"),
+        ...buildManagedConfig().permissions.filter(rule =>
+          rule.action === `homeassistant_${names[3]}` || rule.action === `homeassistant_${batch}_digest`),
       ],
       agents: { "fixture-reader": { mode: "primary", permissions: buildReadOnlyPermissions() } },
       providers: { fixture: { name: "Fixture", package: "@opencode/ai/providers/openai-compatible",
@@ -160,6 +173,9 @@ for (const codemode of [false, true]) test(`pinned runtime reports reader tools 
     const apply = { preview_id: plan.preview_id, review: plan.review };
     await call(names[3], apply);
     assert.equal(calls.includes(names[3]), false, "read-only apply must not reach MCP even if the model requests it");
+    const batchArgs = { action: "run", queue_sha256: "b".repeat(64), queue_path: "backups/fixture.json" };
+    await call(batch, batchArgs);
+    assert.equal(calls.includes(batch), false, "read-only batch must not reach MCP");
     if (codemode) {
       nextCalls.push({ name: "execute", arguments: JSON.stringify({
         code: `return await tools.homeassistant.supervisor_app_apply(${JSON.stringify(apply)});`,
@@ -202,6 +218,33 @@ for (const codemode of [false, true]) test(`pinned runtime reports reader tools 
     await wait();
     assert.equal(JSON.parse(lastResult()).status, "saved");
     assert.equal(saves, 1);
+
+    const expectBatchApproval = async (args = batchArgs, previousCalls = 0) => {
+      await start(batch, args);
+      for (let i = 0; i < 100; i++) {
+        const pending = (await client.permission.list({ sessionID: session.id }))[0];
+        if (pending) {
+          assert.deepEqual(pending.resources, [args.queue_sha256], "approval must be scoped to the exact digest");
+          assert.equal(calls.filter(name => name === batch).length, previousCalls, "unapproved batch must not reach MCP");
+          return pending;
+        }
+        await sleep(50);
+      }
+      assert.fail("batch must request native approval");
+    };
+    const rejected = await expectBatchApproval();
+    await client.permission.reply({ sessionID: session.id, requestID: rejected.id, decision: "reject" });
+    await wait();
+    assert.equal(calls.includes(batch), false, "rejected batch must not reach MCP");
+    const accepted = await expectBatchApproval();
+    await client.permission.reply({ sessionID: session.id, requestID: accepted.id, decision: "always" });
+    await wait();
+    const batchResult = lastResult();
+    assert.equal(JSON.parse(batchResult).queue_sha256, batchArgs.queue_sha256, batchResult);
+    const different = await expectBatchApproval({ ...batchArgs, queue_sha256: "c".repeat(64) }, 1);
+    await client.permission.reply({ sessionID: session.id, requestID: different.id, decision: "reject" });
+    await wait();
+    assert.equal(calls.filter(name => name === batch).length, 1, "saved approval must not cover a different digest");
   } finally {
     if (backend && backend.exitCode === null && backend.signalCode === null) {
       const exited = once(backend, "exit"); backend.kill("SIGTERM");

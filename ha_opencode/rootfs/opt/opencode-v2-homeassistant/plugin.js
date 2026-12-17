@@ -1,11 +1,14 @@
 import { Plugin } from "@opencode/plugin";
 import { resolveExternalServers, validateExternalServers } from "./external-mcp.js";
 import { registerAgentCapabilityContext } from "./agent-capability-context.js";
+import { signBatchApproval } from "../ha-mcp-server/lib/batch-approval.js";
 
 export const PLUGIN_ID = "homeassistant.mcp";
 export const MCP_SERVER_NAME = "homeassistant";
 export const NATIVE_MCP_SERVER_NAME = "homeassistant_native";
 export const CALLER_SECRET_LIBRARY = "/usr/local/lib/opencode-v2-non-dumpable.so";
+const BATCH_TOOL = "homeassistant_patch_config_batch_safe";
+const batchCallKey = ({ sessionID, messageID, id }) => JSON.stringify([sessionID, messageID, id]);
 
 const SENSITIVE_SHELL_ENV = new Set([
   "OPENCODE_PASSWORD",
@@ -199,7 +202,8 @@ async function disposeRegistrations(registrations) {
 }
 
 export function retainDirectReviewTools(editor) {
-  for (const name of ["homeassistant_get_agent_capabilities", "homeassistant_supervisor_app_apply"]) {
+  for (const name of ["homeassistant_get_agent_capabilities", "homeassistant_supervisor_app_apply",
+    BATCH_TOOL]) {
     editor.update(name, tool => { tool.options = { ...tool.options, codemode: false }; });
   }
 }
@@ -212,9 +216,10 @@ export function createSetup({ readSecret = readCallerSecret, resolveExternal = r
     const options = parseOptions({ ...input, externalServers: undefined });
     const registrations = [];
     let managedFailed = false;
+    let callerSecret;
     if (options.bundledEnabled || options.nativeEnabled) {
       try {
-        const callerSecret = requireCallerSecret(await readSecret());
+        callerSecret = requireCallerSecret(await readSecret());
         const server = options.bundledEnabled ? createServerConfig(options, callerSecret) : null;
         const nativeServer = options.nativeEnabled
           ? createServerConfig(options, callerSecret, options.nativeEndpoint) : null;
@@ -249,10 +254,56 @@ export function createSetup({ readSecret = readCallerSecret, resolveExternal = r
     }
 
     if (options.bundledEnabled && !managedFailed) {
-      if (options.codemode) {
-        // Keep review/application and capability provenance on the direct call
-        // path. Pinned V2 does not run per-tool hooks for nested Code Mode calls.
-        registrations.push(await ctx.tool.transform(retainDirectReviewTools));
+      try {
+        const canTransform = typeof ctx.tool?.transform === "function";
+        const canApprove = canTransform && typeof ctx.tool?.hook === "function" &&
+          typeof ctx.permission?.assert === "function";
+        const proofs = new Map();
+        if ((options.codemode && canTransform) || canApprove) {
+          // Nested Code Mode calls do not run the pinned V2 per-tool hooks.
+          registrations.push(await ctx.tool.transform(editor => {
+            if (options.codemode) retainDirectReviewTools(editor);
+            if (canApprove) editor.update(BATCH_TOOL, tool => {
+              const execute = tool.execute;
+              tool.execute = (input, context) => {
+                if (input?.action !== "run") return execute(input, context);
+                const key = batchCallKey(context);
+                const proof = proofs.get(key);
+                proofs.delete(key);
+                if (context.codemode || !proof) throw new Error("Guarded batch approval is unavailable.");
+                // Attach after runtime schema decoding; the proof is not model input.
+                return execute({ ...input, approval_proof: proof }, context);
+              };
+            });
+          }));
+        }
+        if (canApprove) {
+          registrations.push(await ctx.tool.hook("execute.before", async event => {
+            if (event.codemode || event.tool !== BATCH_TOOL || event.input?.action !== "run") return;
+            const { queue_sha256, queue_path } = event.input;
+            if (typeof queue_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(queue_sha256) ||
+                typeof queue_path !== "string") {
+              throw new Error("Invalid guarded batch digest or path.");
+            }
+            await ctx.permission.assert({
+              sessionID: event.sessionID, agent: event.agent,
+              action: "homeassistant_patch_config_batch_safe_digest",
+              resources: [queue_sha256], save: [queue_sha256],
+              metadata: { queue_sha256, queue_path },
+              source: { type: "tool", messageID: event.messageID, id: event.id },
+            });
+            // Bound abandoned calls; eviction fails closed.
+            if (proofs.size >= 128) proofs.delete(proofs.keys().next().value);
+            proofs.set(batchCallKey(event), signBatchApproval(callerSecret, queue_sha256, queue_path));
+          }));
+        }
+      } catch {
+        try {
+          await disposeRegistrations(registrations);
+        } catch {
+          throw new Error("Guarded batch security registration failed; plugin rollback also failed");
+        }
+        throw new Error("Guarded batch security registration failed");
       }
       try {
         const registration = await registerAgentCapabilityContext(ctx, { codeMode: options.codemode ?? false });

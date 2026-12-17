@@ -1,39 +1,67 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageYaml } from "./fixtures/safe-write-package.js";
 import { createHash } from "node:crypto";
+import { signBatchApproval } from "../lib/batch-approval.js";
 
+const secret = "a".repeat(64);
 const fixtures = [];
 afterEach(async () => {
-  for (const { client, root } of fixtures.splice(0)) {
+  for (const { client, root, child } of fixtures.splice(0)) {
     await client.close();
+    if (child?.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
     await rm(root, { recursive: true, force: true });
   }
 });
 
-async function fixture(existing = null, state = {}) {
+async function fixture(existing = null, state = {}, http = false) {
   const root = await mkdtemp(join(tmpdir(), "ha-safe-write-"));
   const target = join(root, "config/packages/synthetic.yaml");
   await mkdir(join(root, "config/packages"), { recursive: true });
   await writeFile(join(root, "state.json"), JSON.stringify(state));
   await writeFile(join(root, "trace.jsonl"), "");
   if (existing !== null) await writeFile(target, existing);
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: ["--import", new URL("./fixtures/safe-write-preload.mjs", import.meta.url).href, fileURLToPath(new URL("../index.js", import.meta.url))],
-    env: { PATH: process.env.PATH, HOME: root, SUPERVISOR_TOKEN: "synthetic-fixture-token", SAFE_WRITE_FIXTURE_ROOT: root, OPENCODE_MCP_TOOL_PROFILE: "configuration", HA_API_BASE_URL: "http://synthetic.invalid/api" },
-    stderr: "pipe",
-  });
+  const execArgv = ["--import", new URL("./fixtures/safe-write-preload.mjs", import.meta.url).href];
+  const entry = fileURLToPath(new URL("../index.js", import.meta.url));
+  const env = { PATH: process.env.PATH, HOME: root, SUPERVISOR_TOKEN: "synthetic-fixture-token", SAFE_WRITE_FIXTURE_ROOT: root, OPENCODE_MCP_TOOL_PROFILE: "configuration", HA_API_BASE_URL: "http://synthetic.invalid/api" };
   const client = new Client({ name: "safe-write-test", version: "1.0.0" });
-  fixtures.push({ client, root });
+  const cleanup = { client, root };
+  fixtures.push(cleanup);
+  let transport;
+  if (http) {
+    const secretFile = join(root, "secret");
+    await writeFile(secretFile, secret, { mode: 0o600 });
+    const child = cleanup.child = fork(entry, [], { execArgv, env: { ...env,
+      OPENCODE_MCP_TRANSPORT: "streamable-http", OPENCODE_MCP_SIDECAR_PORT: "0",
+      OPENCODE_MCP_SIDECAR_SECRET_FILE: secretFile,
+    }, stdio: ["ignore", "ignore", "inherit", "ipc"] });
+    const [port] = await once(child, "message", { signal: AbortSignal.timeout(4000) });
+    transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${secret}` } },
+    });
+  } else {
+    transport = new StdioClientTransport({ command: process.execPath, args: [...execArgv, entry], env, stderr: "pipe" });
+  }
   await client.connect(transport);
   return {
+    root,
     target,
+    batch: async args => {
+      const result = await client.callTool({ name: "patch_config_batch_safe", arguments: args });
+      return result.isError ? result.content[0].text : JSON.parse(result.content[0].text);
+    },
     patch: async (args) => {
       const result = await client.callTool({ name: "patch_config_safe", arguments: { file_path: "packages/synthetic.yaml", ...args } }, undefined, { timeout: 10000 });
       return result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
@@ -57,6 +85,27 @@ describe("safe-write MCP integration (synthetic filesystem and HA)", () => {
     edits: patchEdits, dry_run: false,
     expected_revision: sha256(packageYaml), expected_candidate: sha256(patchedYaml),
   };
+
+  it("runs the unchanged guarded patch handler from the MCP batch and validates exactly once", async () => {
+    const f = await fixture(packageYaml, {}, true);
+    await mkdir(join(f.root, "config/backups"));
+    const { dry_run, ...intent } = patchApply;
+    const queue = JSON.stringify([{ file_path: "packages/synthetic.yaml", ...intent }]);
+    await writeFile(join(f.root, "config/backups/queue.json"), queue);
+    const args = { queue_sha256: sha256(queue), queue_path: "backups/queue.json", action: "run" };
+    const approved = { ...args, approval_proof: signBatchApproval(secret, args.queue_sha256, args.queue_path) };
+    for (const unapproved of [args, { ...approved, approval_proof: signBatchApproval("b".repeat(64), args.queue_sha256, args.queue_path) },
+      { ...approved, queue_sha256: "c".repeat(64) }, { ...approved, queue_path: "backups/other.json" }]) {
+      expect(await f.batch(unapproved)).toMatch(/requires a valid exact-digest approval proof/);
+    }
+    expect(await readFile(f.target, "utf8")).toBe(packageYaml);
+    expect((await f.batch(approved)).status).toBe("started");
+    expect(await f.batch(approved)).toMatch(/requires a valid exact-digest approval proof/);
+    await expect.poll(async () => (await f.batch({ queue_sha256: args.queue_sha256, action: "status" })).status).toBe("complete");
+    expect(await readFile(f.target, "utf8")).toBe(patchedYaml);
+    expect((await f.trace()).filter(event => event.operation === "check_config")).toHaveLength(1);
+    expect((await f.trace()).some(event => event.operation === "open_write" && event.path.endsWith(".bak"))).toBe(true);
+  });
 
   it("previews and applies an exact hash-guarded patch with a verified backup", async () => {
     const f = await fixture(packageYaml);

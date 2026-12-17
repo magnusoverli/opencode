@@ -204,6 +204,31 @@ describe("Home Assistant OpenCode V2 plugin", () => {
     assert.deepEqual(disposed, ["mcp"]);
   });
 
+  it("keeps bundled MCP available on an older Code Mode adapter without an approval API", async () => {
+    const servers = new Map();
+    const cleanup = await createSetup({ readSecret: () => CALLER_SECRET })({
+      options: { ...DEFAULT_OPTIONS, codemode: true },
+      mcp: { async transform(callback) { callback(servers); return { async dispose() {} }; } },
+      tool: { hook() { assert.fail("cannot install an approval hook without permission.assert"); } },
+    });
+    assert.equal(servers.get(MCP_SERVER_NAME).codemode, true);
+    await cleanup();
+  });
+
+  it("rolls back all completed registrations in reverse order if the security hook rejects", async () => {
+    const disposed = [];
+    await assert.rejects(createSetup({ readSecret: () => CALLER_SECRET })({
+      options: { ...DEFAULT_OPTIONS, codemode: true },
+      mcp: { async transform() { return { async dispose() { disposed.push("mcp"); } }; } },
+      tool: {
+        async transform() { return { async dispose() { disposed.push("tool"); throw new Error("synthetic disposal failure"); } }; },
+        async hook() { throw new Error("synthetic hook failure"); },
+      },
+      permission: { assert() { assert.fail("registration must not request approval"); } },
+    }), /security registration failed; plugin rollback also failed/);
+    assert.deepEqual(disposed, ["tool", "mcp"]);
+  });
+
   it("registers native Home Assistant as a second MCP with the same in-memory bearer", async () => {
     let transform;
     const options = { ...DEFAULT_OPTIONS, nativeEnabled: true };

@@ -2,6 +2,7 @@
 // and replace all HA/network calls. Never loaded by the packaged MCP server.
 import fs from "node:fs";
 import dns from "node:dns";
+import { Server } from "node:net";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 
@@ -44,11 +45,22 @@ fs.copyFileSync = (from, to, ...args) => {
 };
 // The current repair helper uses a fixed Supervisor WebSocket hostname. Fail
 // DNS locally rather than allowing this test subprocess onto a real network.
-dns.lookup = (_host, options, callback) => {
+const lookup = dns.lookup;
+dns.lookup = (host, options, callback) => {
+  if (host === "127.0.0.1") return lookup(host, options, callback);
   const done = typeof options === "function" ? options : callback;
   queueMicrotask(() => done(Object.assign(new Error("Synthetic offline DNS"), { code: "ENOTFOUND" })));
 };
 syncBuiltinESMExports();
+
+// Report the ephemeral HTTP port to the parent without a port reservation race.
+if (process.send) {
+  const listen = Server.prototype.listen;
+  Server.prototype.listen = function (...args) {
+    this.once("listening", () => process.send(this.address().port));
+    return listen.apply(this, args);
+  };
+}
 
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input));

@@ -108,6 +108,7 @@ export function buildManagedConfig({
     { action: "shell", resource: "rm *", effect: "ask" },
     { action: "shell", resource: "mv *", effect: "ask" },
     { action: "homeassistant_supervisor_app_apply", resource: "*", effect: "ask" },
+    { action: "homeassistant_patch_config_batch_safe_digest", resource: "*", effect: "ask" },
     { action: "external_directory", resource: workspace, effect: "allow" },
     { action: "external_directory", resource: `${workspace}/**`, effect: "allow" },
   ];

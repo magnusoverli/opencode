@@ -118,7 +118,7 @@ test("full MCP catalogue reaches V2 directly and has a measured Code Mode reques
     await client.session.wait({ sessionID: codeSession.id }, { signal: AbortSignal.timeout(15000) });
     assert.ok(requestBody);
     assert.deepEqual(requestBody.tools.map(tool => tool.function.name).filter(name => name.startsWith("homeassistant_")).sort(),
-      ["homeassistant_get_agent_capabilities", "homeassistant_supervisor_app_apply"]);
+      ["homeassistant_get_agent_capabilities", "homeassistant_patch_config_batch_safe", "homeassistant_supervisor_app_apply"]);
     assert.ok(requestBody.tools.some(tool => tool.function.name === "execute"));
     t.diagnostic(JSON.stringify({ scope: "synthetic_initial_request_bytes_not_tokens_or_model_accuracy",
       direct: directFootprint, codemode: footprint(requestBody) }));
