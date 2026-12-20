@@ -1,5 +1,6 @@
 import { constants, openSync, fstatSync, readSync, closeSync } from "node:fs";
 import { readLanConfig, readRuntimeFile } from "../opencode-v2-homeassistant/lan-config.js";
+import { PERSISTENT_LAN_AUTH_DIR, RUNTIME_LAN_AUTH_DIR } from "../opencode-v2-homeassistant/lan-auth.js";
 import { AGENT_SETTINGS_KEY, createAgentSettingsBridge } from "../opencode-v2-homeassistant/agent-settings.js";
 
 // s6 starts Node with the app's native non-dumpable constructor before any secret
@@ -36,7 +37,7 @@ try {
   const generation = readRuntimeFile("ready", 128).trim();
   if (!/^\/data\/v2\/generations\/[a-f0-9]{32}$/.test(generation)) throw new Error();
   const lan = readLanConfig();
-  if (lan.uiEnabled) process.env.OPENCHAMBER_AUTH_DIR = "/run/opencode-v2/openchamber-auth";
+  if (lan.uiEnabled) process.env.OPENCHAMBER_AUTH_DIR = lan.persistSessions === true ? PERSISTENT_LAN_AUTH_DIR : RUNTIME_LAN_AUTH_DIR;
   const { startWebUiServer } = await import("/opt/openchamber-preview/packages/web/build/server/index.js");
   delete globalThis[key];
   await startWebUiServer({ port: 3010, host: "127.0.0.1", ...(lan.uiEnabled ? { uiPassword: lan.password } : {}) });

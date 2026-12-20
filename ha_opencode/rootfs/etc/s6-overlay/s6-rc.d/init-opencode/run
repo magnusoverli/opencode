@@ -22,6 +22,11 @@ if ! node /opt/opencode-v2-homeassistant/lan-config.js --check /data/options.jso
     exit 1
 fi
 
+if jq -e '.persist_lan_sessions == true' /data/options.json >/dev/null 2>&1; then
+    bashio::log.warning "Persistent LAN sessions are enabled. Browser logins, paired apps, passkeys and API device tokens survive app restarts and updates until they expire, the LAN password changes, or this option is turned off."
+    bashio::log.warning "Anyone with a valid LAN session or token has full administrator access. Do not enable this on shared or untrusted networks; disable it or rotate the LAN password if a device or credential is lost."
+fi
+
 # Resolve native settings BEFORE overwriting version markers or creating data
 # directories that would erase fresh/legacy evidence. Journal, save, read back;
 # failures withhold native activation, not ordinary bundled tools.

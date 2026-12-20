@@ -130,6 +130,12 @@ options:
   # Authenticated frontends to the existing backend.
   enable_server: false
   lan_password: ""
+  # Persistent LAN sessions. Off by default: restarting the app revokes LAN
+  # logins, paired apps, passkeys and API device tokens. When enabled, stolen
+  # or copied credentials remain valid across restarts and updates until
+  # expiry, LAN-password rotation or disabling this option; any valid session
+  # has full administrator access. Do not enable on shared or untrusted networks.
+  persist_lan_sessions: false
   lan_trusted_proxies: []
   server_public_url: ""
   openchamber_public_url: ""
@@ -143,7 +149,7 @@ options:
   # Let OpenChamber desktop/mobile apps sign in to the OpenChamber LAN UI.
   openchamber_lan_native_apps: false
   # Opt-in passive relay hosting; public phone/relay pairing remains unverified.
-  # LAN authentication still expires at app restart. Off by default.
+  # LAN authentication expires at app restart unless persistent sessions are on.
   openchamber_relay_host: false
   # Permit outbound TTS/STT requests to trusted custom HTTP(S) speech servers.
   openchamber_allow_remote_speech: false
@@ -220,6 +226,7 @@ schema:
   # --- 5. Network exposure -----------------------------------------------
   enable_server: bool
   lan_password: password
+  persist_lan_sessions: bool?
   lan_trusted_proxies:
     - str
   server_public_url: str?

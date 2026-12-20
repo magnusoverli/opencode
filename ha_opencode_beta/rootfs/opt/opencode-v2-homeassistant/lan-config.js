@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { directSubnet, loadDirectTls } from "./direct-lan.js";
+import { PERSISTENT_LAN_AUTH_DIR, RUNTIME_LAN_AUTH_DIR, preparePersistentLanAuth } from "./lan-auth.js";
 
 class LanOptionsError extends Error {}
 
@@ -47,6 +48,8 @@ export function parseLanOptions(options) {
   if (!validList) problems.add("cors_origins must be a list of at most 32 HTTPS origins");
   const nativeApps = options.openchamber_lan_native_apps ?? false;
   if (typeof nativeApps !== "boolean") problems.add("openchamber_lan_native_apps must be true or false");
+  const persistSessions = options.persist_lan_sessions ?? false;
+  if (typeof persistSessions !== "boolean") problems.add("persist_lan_sessions must be true or false");
   const desktopApps = options.server_desktop_app ?? false;
   if (typeof desktopApps !== "boolean") problems.add("server_desktop_app must be true or false");
   const apiOrigin = apiEnabled ? origin(options.server_public_url, "server_public_url", direct) : null;
@@ -80,6 +83,7 @@ export function parseLanOptions(options) {
     directSubnet: direct ? subnet : null,
     nativeApps: uiEnabled && nativeApps,
     desktopApps: apiEnabled && desktopApps,
+    persistSessions,
   };
 }
 
@@ -105,26 +109,41 @@ export const readLanConfig = () => JSON.parse(readRuntimeFile("lan.json"));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const checkOnly = process.argv[2] === "--check" && process.argv.length === 4;
-    if (!checkOnly && !(process.argv[2] === "--write" && process.argv.length === 5)) throw new Error("Invalid LAN staging arguments");
-    const config = parseLanOptions(JSON.parse(readFileSync(process.argv[3], "utf8")));
+    const args = process.argv.slice(2);
+    const checkOnly = args[0] === "--check" && args.length === 2;
+    const write = args[0] === "--write" && (args.length === 3 || args.length === 4);
+    if (!checkOnly && !write) throw new Error("Invalid LAN staging arguments");
+    const inputPath = args[1];
+    const outputPath = write ? args[2] : null;
+    const persistentAuthDirectory = write && args[3] ? args[3] : PERSISTENT_LAN_AUTH_DIR;
+    const config = parseLanOptions(JSON.parse(readFileSync(inputPath, "utf8")));
     if (config.directSubnet && new URL(config.apiOrigin).protocol === "https:") {
       let tls;
       try { tls = loadDirectTls(process.env.ADDON_CHANNEL, config.apiOrigin); }
       catch { throw new LanOptionsError("server_direct_subnet requires lan-tls/server.pem and lan-tls/server-key.pem in the channel's configuration directory: use a current certificate for the HA IP and its matching unencrypted key"); }
       if (!checkOnly) {
-        const directory = dirname(process.argv[4]);
+        const directory = dirname(outputPath);
         for (const [name, value] of [["direct-cert", tls.cert], ["direct-key", tls.key]]) {
           writeFileSync(join(directory, name), value, { mode: 0o600, flag: "wx" });
         }
       }
     }
-    if (!checkOnly) writeFileSync(process.argv[4], JSON.stringify(config), { mode: 0o600, flag: "wx" });
-    // Native UI cookies, passkeys and paired-client tokens expire at app restart.
-    // Keep authentication state separate from persistent sessions/settings.
-    if (!checkOnly && config.uiEnabled) {
-      mkdirSync("/run/opencode-v2/openchamber-auth", { mode: 0o700 });
-      chmodSync("/run/opencode-v2/openchamber-auth", 0o700);
+    if (!checkOnly) {
+      const persistentAuthDir = preparePersistentLanAuth({
+        directory: persistentAuthDirectory,
+        apiEnabled: config.apiEnabled,
+        uiEnabled: config.uiEnabled,
+        persistSessions: config.persistSessions === true,
+        password: config.password,
+      });
+      // Native UI cookies, passkeys and paired-client tokens expire at app
+      // restart unless persistent LAN sessions are enabled.
+      if (config.uiEnabled) {
+        const uiAuthDir = persistentAuthDir ?? RUNTIME_LAN_AUTH_DIR;
+        mkdirSync(uiAuthDir, { recursive: true, mode: 0o700 });
+        chmodSync(uiAuthDir, 0o700);
+      }
+      writeFileSync(outputPath, JSON.stringify(config), { mode: 0o600, flag: "wx" });
     }
   } catch (error) {
     // Never include parser input or an option value in diagnostics.

@@ -27,7 +27,7 @@ export const NATIVE_APP_ORIGINS = Object.freeze(["openchamber-ui://app", "capaci
 // Ordinary web pages cannot claim it; authentication is still required.
 export const OPENCODE_DESKTOP_ORIGINS = Object.freeze(["oc://renderer"]);
 
-export function createLanProxy({ mode, origin, aliases = [], proxies, corsOrigins = [], nativeApps = false, desktopApps = false, password, backendPassword, upstreamPort, directSubnet, tls }) {
+export function createLanProxy({ mode, origin, aliases = [], proxies, corsOrigins = [], nativeApps = false, desktopApps = false, password, backendPassword, upstreamPort, directSubnet, tls, pairingFile = null }) {
   if (!["api", "ui"].includes(mode)) throw new Error("Invalid LAN proxy mode");
   const publicUrl = new URL(origin);
   const direct = mode === "api" && Boolean(directSubnet);
@@ -64,7 +64,7 @@ export function createLanProxy({ mode, origin, aliases = [], proxies, corsOrigin
   const administrator = Symbol("lanAdministrator");
   const device = Symbol("lanDevice");
   const cookieName = url => url.port ? `opencode_session_${url.port}` : "opencode_session";
-  const pairing = mode === "api" ? createLanPairing({ onRevoke(id) {
+  const pairing = mode === "api" ? createLanPairing({ file: pairingFile, onRevoke(id) {
     for (const [socket, ids] of deviceSockets) if (ids.has(id)) socket.destroy();
   } }) : null;
 
@@ -204,13 +204,14 @@ export function createLanProxy({ mode, origin, aliases = [], proxies, corsOrigin
       }
       if (path === "/api/lan/devices") {
         if (req.method !== "GET") return json(405, { error: "method_not_allowed" });
-        return json(200, { devices: pairing.list(), restart_revokes_all: true });
+        return json(200, { devices: pairing.list(), restart_revokes_all: !pairing.persistent });
       }
       if (path.startsWith("/api/lan/devices/")) {
         if (req.method !== "DELETE") return json(405, { error: "method_not_allowed" });
         const id = path.slice("/api/lan/devices/".length);
         if (!/^[a-f0-9]{24}$/.test(id)) return json(400, { error: "invalid_device" });
-        return json(200, { revoked: pairing.revoke(id) });
+        try { return json(200, { revoked: pairing.revoke(id) }); }
+        catch { return json(500, { error: "pairing_state_unavailable" }); }
       }
     }
     const upstream = http.request({ host: "127.0.0.1", port: upstreamPort, path: req.url, method: req.method, headers: headers(req) }, (reply) => {
