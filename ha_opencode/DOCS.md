@@ -278,8 +278,10 @@ are not supported for this interface.
 
 Device credentials expire after 30 days. Administrator-authenticated
 `GET /api/lan/devices` lists them and `DELETE /api/lan/devices/<id>` revokes one.
-App restart or LAN-password rotation revokes all device credentials. Pairing
-does not confer multi-user isolation; native OpenChamber pairing is separate.
+By default, app restart or LAN-password rotation revokes all device credentials;
+with `persist_lan_sessions` enabled, restarts preserve them until expiry,
+password rotation or disabling the option. Pairing does not confer multi-user
+isolation; native OpenChamber pairing is separate.
 Do not publish pairing codes or tokens.
 
 ### HA 2026.11 compatibility
@@ -1187,8 +1189,9 @@ It lets the managed UI reconnect to its configured relay for paired clients.
 Loopback tests cover signing/encryption-key preservation and restart authentication;
 **real phone/public-relay pairing and cross-network reconnection remain unverified**.
 With LAN web UI enabled, authentication remains activation-scoped and clients must
-pair again after an app restart. Ingress-only relay hosting retains its persistent
-authentication contract. Enabling hosting does not itself configure or pair a phone.
+pair again after an app restart unless `persist_lan_sessions` is enabled.
+Ingress-only relay hosting retains its persistent authentication contract.
+Enabling hosting does not itself configure or pair a phone.
 
 ### Connecting a provider with browser sign-in
 
@@ -1364,6 +1367,36 @@ upgrading with an old enabled LAN option, configure these required settings or
 disable LAN before starting. Leaving both LAN options disabled requires no LAN
 configuration.
 
+### Persistent LAN sessions (opt-in)
+
+By default, restarting the app revokes LAN browser/native sessions, paired
+clients, passkeys and API device tokens. Set `persist_lan_sessions: true` to
+preserve them across restarts and updates. Persistent LAN auth state is stored in
+`/data/.config/opencode-lan-auth`; browser passkeys stay in OpenChamber's
+`/data/.config/openchamber/ui-passkeys.json` and remain valid while the persisted
+JWT secret is unchanged.
+
+> **Security warning:** anyone who obtains a valid session cookie, paired-client
+> token, passkey or API device token keeps full administrator access until it
+> expires, `lan_password` changes, or the option is disabled. Persistent state
+> survives app restarts and is included in app backups; do not enable this on
+> shared or untrusted networks. Disable the option or rotate `lan_password` after
+> losing a device or suspecting credential exposure.
+
+When enabled:
+
+- OpenChamber browser/trusted-device sessions (12 hours normally, 7 days when
+  trusted), paired native clients and passkeys remain valid across restarts.
+  Normal session TTLs still apply.
+- API device tokens remain valid up to their 30-day TTL and can still be revoked
+  individually with `DELETE /api/lan/devices/<id>`.
+- Changing `lan_password`, disabling `persist_lan_sessions`, or disabling the
+  corresponding LAN frontend clears its stored credentials before startup.
+  Turning the option off removes the persistent auth directory. Pairing codes
+  remain single-use and expire after five minutes.
+- Requires `enable_server` or `enable_openchamber_lan`. Home Assistant Ingress
+  authentication is separate.
+
 ### Direct desktop HTTP (no proxy)
 
 Map `4096/tcp` to host port `4096` in **Network**. For HA at `192.168.5.33`
@@ -1453,11 +1486,13 @@ native password or paired-client token is still required. It has no effect on
 the API frontend. The desktop app's "Home network only" pairing stays
 unavailable because OpenChamber listens on loopback inside the app.
 
-Native UI sessions and paired-client tokens are scoped to one app activation.
-Every app restart, including a password change, invalidates them and closes
-existing streams; sign in or pair again. Conversation history, UI settings and
-provider credentials remain persistent. The editor LSP bridge and HA inbound-MCP
-Ingress routes are not exposed on the LAN frontends.
+By default, native UI sessions, passkeys and paired-client tokens are scoped to
+one app activation. Every app restart, including a password change, invalidates
+them and closes existing streams; sign in or pair again. Enable
+`persist_lan_sessions` to preserve them across restarts, subject to the security
+warning above. Conversation history, UI settings and provider credentials remain
+persistent. The editor LSP bridge and HA inbound-MCP Ingress routes are not
+exposed on the LAN frontends.
 
 ## OpenChamber Custom Speech Servers
 

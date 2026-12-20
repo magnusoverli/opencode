@@ -18,11 +18,15 @@ test("relay option and translations are valid independent mappings", () => {
   const translations = load("translations/en.yaml").configuration;
   assert.equal(config.options.openchamber_relay_host, false);
   assert.equal(config.schema.openchamber_relay_host, "bool?");
-  for (const key of ["openchamber_lan_native_apps", "openchamber_relay_host"]) {
+  assert.equal(config.options.persist_lan_sessions, false);
+  assert.equal(config.schema.persist_lan_sessions, "bool?");
+  for (const key of ["openchamber_lan_native_apps", "openchamber_relay_host", "persist_lan_sessions"]) {
     assert.equal(typeof translations[key].name, "string");
     assert.equal(typeof translations[key].description, "string");
   }
   assert.notEqual(translations.openchamber_lan_native_apps.name, translations.openchamber_relay_host.name);
+  assert.match(translations.persist_lan_sessions.description, /full administrator access/);
+  assert.match(translations.persist_lan_sessions.description, /Do not enable on shared or untrusted networks/);
 });
 
 test("managed launcher passes absent/false/true relay options to its scrubbed environment", { skip: process.platform === "win32" }, () => {

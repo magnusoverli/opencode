@@ -183,6 +183,28 @@ test("LAN pairing terminates device auth locally, revokes independently and neve
   assert.equal((await request(port, { headers: { authorization: `Basic ${Buffer.from(`opencode:${other}`).toString("base64")}` } })).status, 200);
 });
 
+test("file-backed LAN device pairing survives frontend restart and reports persistence", async t => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-lan-pairing-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  fs.chmodSync(directory, 0o700);
+  const pairingFile = path.join(directory, "lan-pairing.json");
+  const first = await fixture(t, { pairingFile });
+  const code = JSON.parse((await request(first.port, { path: "/api/pair", method: "POST" })).text).code;
+  const token = JSON.parse((await request(first.port, { path: `/auth/connect/${code}`, headers: { authorization: "" } })).text).token;
+  const authorization = `Basic ${Buffer.from(`opencode:${token}`).toString("base64")}`;
+  const devices = JSON.parse((await request(first.port, { path: "/api/lan/devices" })).text);
+  assert.equal(devices.restart_revokes_all, false);
+  assert.ok(!JSON.stringify(devices).includes(token));
+  assert.ok(!fs.readFileSync(pairingFile, "utf8").includes(token));
+
+  const second = await fixture(t, { pairingFile });
+  assert.equal((await request(second.port, { headers: { authorization } })).status, 200);
+  assert.equal(JSON.parse((await request(second.port, { path: "/api/lan/devices" })).text).devices.length, 1);
+});
+
 test("browser pairing uses a secure local cookie and same-origin mutation checks", async t => {
   const { port } = await fixture(t);
   const code = JSON.parse((await request(port, { path: "/api/pair", method: "POST" })).text).code;

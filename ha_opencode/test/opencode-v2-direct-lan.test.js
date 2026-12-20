@@ -29,14 +29,14 @@ test("direct LAN requires a matching private network, desktop access, and a sepa
 
 test("direct HTTP preflight and staging succeed without certificate files", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oc-http-config-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const authDir = fs.mkdtempSync(path.join(os.tmpdir(), "oc-http-auth-"));
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(authDir, { recursive: true, force: true }); });
   const input = path.join(dir, "options.json");
   const output = path.join(dir, "lan.json");
   const url = "http://192.168.5.33:4096";
   fs.writeFileSync(input, JSON.stringify({ ...options, server_public_url: url }));
-  for (const args of [["--check", input], ["--write", input, output]]) {
-    execFileSync(process.execPath, [require.resolve(`${root}lan-config.js`), ...args]);
-  }
+  execFileSync(process.execPath, [require.resolve(`${root}lan-config.js`), "--check", input]);
+  execFileSync(process.execPath, [require.resolve(`${root}lan-config.js`), "--write", input, output, authDir]);
   assert.equal(JSON.parse(fs.readFileSync(output)).apiOrigin, url);
   assert.deepEqual(fs.readdirSync(dir).sort(), ["lan.json", "options.json"]);
 });

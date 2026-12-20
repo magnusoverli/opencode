@@ -109,6 +109,10 @@ configuration:
     name: "LAN password"
     description: "Separate 16–256 character administrator password for LAN API access (username opencode) and native OpenChamber login. Configure privately here, not in chat. Restart the app to apply changes and revoke existing connections/logins."
 
+  persist_lan_sessions:
+    name: "Persistent LAN sessions"
+    description: "Keeps LAN browser logins, paired apps, passkeys and API device tokens across app restarts and updates instead of revoking them at every restart. Anyone with a valid session or token keeps full administrator access until it expires, the LAN password changes, or this option is turned off; stored sessions are also included in app backups. Do not enable on shared or untrusted networks."
+
   lan_trusted_proxies:
     name: "LAN trusted proxy IPs"
     description: "Exact IPs of your nearest HTTPS reverse proxy, as seen by the app. No wildcards or CIDRs. The proxy must preserve Host and overwrite X-Forwarded-Proto and X-Forwarded-For; see Documentation."
@@ -147,7 +151,7 @@ configuration:
 
   openchamber_relay_host:
     name: "OpenChamber relay hosting"
-    description: "Automatically reconnects the managed OpenChamber instance to the configured relay when paired clients need it (relay.openchamber.dev by default). Off by default. Requires OpenChamber interface mode. With LAN web UI enabled, paired clients still expire at app restart and must pair again. Real phone/public-relay reconnection remains unverified."
+    description: "Automatically reconnects the managed OpenChamber instance to the configured relay when paired clients need it (relay.openchamber.dev by default). Off by default. Requires OpenChamber interface mode. With LAN web UI enabled, paired clients expire at app restart unless Persistent LAN sessions is enabled. Real phone/public-relay reconnection remains unverified."
 
   openchamber_allow_remote_speech:
     name: "Allow remote OpenChamber speech servers"
