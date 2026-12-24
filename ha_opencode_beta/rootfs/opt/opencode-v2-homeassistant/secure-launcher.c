@@ -91,12 +91,14 @@ static void set_environment(const char *runtime_root,
   char state[PATH_MAX];
   char managed[PATH_MAX];
   char credential_socket[PATH_MAX];
+  char pnpm_store[PATH_MAX];
   join_path(home, runtime_root, "home");
   join_path(config, runtime_root, "config");
   join_path(data, generation_root, "data");
   join_path(state, generation_root, "state");
   join_path(managed, runtime_root, "managed.json");
   join_path(credential_socket, runtime_root, "credential.sock");
+  join_path(pnpm_store, cache_home, "pnpm-store");
 
   if (clearenv() != 0) {
     fail("cannot clear the inherited environment");
@@ -126,6 +128,12 @@ static void set_environment(const char *runtime_root,
   // Both contain symlinks that would block generation validation on restart.
   SET_ENV("UV_PYTHON_INSTALL_DIR", "/data/v2/uv/python");
   SET_ENV("UV_PYTHON_BIN_DIR", "/data/v2/uv/bin");
+  // pnpm defaults its store to XDG_DATA_HOME/pnpm/store, whose hardlinks and
+  // project symlinks would block generation validation on restart. Keep its
+  // cache beside the disposable cache and global tools outside the generation.
+  SET_ENV("PNPM_HOME", "/data/.pnpm-global");
+  SET_ENV("npm_config_store_dir", pnpm_store);
+  SET_ENV("pnpm_config_store_dir", pnpm_store);
   SET_ENV("OPENCODE_CONFIG", managed);
   SET_ENV("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
   SET_ENV("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1");

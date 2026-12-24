@@ -1558,6 +1558,8 @@ def minimal_environment(candidate: Path, runtime_user: str | None) -> dict[str, 
         "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
         "OPENCODE_DISABLE_AUTOUPDATE": "true",
         "OPENCODE_SERVER_USERNAME": "opencode",
+        "npm_config_store_dir": str(candidate.parent.parent / "cache" / "pnpm-store"),
+        "pnpm_config_store_dir": str(candidate.parent.parent / "cache" / "pnpm-store"),
     }
     if runtime_user:
         environment["USER"] = runtime_user
@@ -1739,6 +1741,35 @@ def remove_private_tree(path: Path) -> None:
         else:
             child.unlink()
     path.rmdir()
+
+
+PACKAGE_CACHE_PATHS = (
+    Path("data") / "pnpm",
+    Path("home") / ".local" / "share" / "pnpm",
+)
+
+
+def evict_package_cache(root: Path, tree: Path, label: str) -> None:
+    """Relocate regenerable pnpm state before strict tree validation.
+
+    pnpm hardlinks store files into node_modules and records project symlinks
+    under its store, which the generation boundary rejects as unsafe links on
+    the next boot. That directory is cache, not conversation or credential
+    state, so move it under /data/v2/cache instead of following or deleting it.
+    """
+    safe_label = re.sub(r"[^A-Za-z0-9_-]", "_", label)
+    for relative in PACKAGE_CACHE_PATHS:
+        cache = tree / relative
+        if not cache.exists() and not cache.is_symlink():
+            continue
+        ensure_plain_directory(cache.parent)
+        evicted = root / "cache" / "evicted-pnpm" / safe_label / relative
+        ensure_plain_directory(evicted.parent, create=True)
+        if evicted.exists() or evicted.is_symlink():
+            remove_private_tree(evicted)
+        os.rename(cache, evicted)
+        fsync_directory(cache.parent)
+        fsync_directory(evicted.parent)
 
 
 def reconcile_private_state(root: Path, current: str | None, *, prune_generations=False) -> None:
@@ -2049,6 +2080,7 @@ def upgrade_generation(root: Path, current: str, prior: dict, args: argparse.Nam
         raise MigrationError("target_version_mismatch")
 
     source = root / "generations" / current
+    evict_package_cache(root, source, current)
     validate_tree(source)
     database = source / "data" / "opencode" / "opencode.db"
     ensure_plain_file(database)
@@ -2075,6 +2107,7 @@ def upgrade_generation(root: Path, current: str, prior: dict, args: argparse.Nam
         convert_candidate(candidate, args.v2_bin.resolve(), args.timeout, args.runtime_user)
         restore_session_permissions(baseline, target, "session_v2")
         restore_project_maintenance(baseline, target)
+        evict_package_cache(root, candidate, generation)
         validate_tree(candidate)
         validate_database(target)
         validate_v2_upgrade(baseline, target)
@@ -2121,6 +2154,7 @@ def upgrade_generation(root: Path, current: str, prior: dict, args: argparse.Nam
 
 def repair_generation_workspace(root: Path, current: str, prior: dict, args: argparse.Namespace) -> dict:
     source = root / "generations" / current
+    evict_package_cache(root, source, current)
     validate_tree(source)
     database = source / "data" / "opencode" / "opencode.db"
     ensure_plain_file(database)
@@ -2252,6 +2286,7 @@ def prepare(args: argparse.Namespace) -> dict:
             raise
         if current:
             result = generation_result(root, current)
+            evict_package_cache(root, generations / current, current)
             missing_home = generation_needs_home_repair(generations / current)
             if result.get("target_version") != args.target_version:
                 return upgrade_generation(root, current, result, args)
@@ -2361,6 +2396,7 @@ def prepare(args: argparse.Namespace) -> dict:
                     flush=True,
                 )
             target_database = target_data / "opencode.db"
+            evict_package_cache(root, candidate, generation)
             validate_tree(candidate)
             relocated_sessions = 0
             if source_info["database"]:

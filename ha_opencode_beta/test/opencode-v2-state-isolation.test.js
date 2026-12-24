@@ -155,6 +155,17 @@ describe("OpenCode V2 state isolation", () => {
     assert.match(init, /catalogue loading are pending/);
   });
 
+  it("keeps pnpm caches and global tools outside the validated generation", () => {
+    assert.match(secureLauncher, /join_path\(pnpm_store, cache_home, "pnpm-store"\)/);
+    assert.match(secureLauncher, /SET_ENV\("PNPM_HOME", "\/data\/\.pnpm-global"\)/);
+    assert.match(secureLauncher, /SET_ENV\("npm_config_store_dir", pnpm_store\)/);
+    assert.match(secureLauncher, /SET_ENV\("pnpm_config_store_dir", pnpm_store\)/);
+    assert.match(init, /mkdir -p[^\n]*\/data\/\.pnpm-global/);
+    assert.match(migrator, /def evict_package_cache/);
+    assert.match(migrator, /evict_package_cache\(root, generations \/ current, current\)/);
+    assert.match(migrator, /evict_package_cache\(root, candidate, generation\)/);
+  });
+
   it("migrates sessions without importing V1 provider credentials", () => {
     assert.doesNotMatch(migrator, /auth\.json/);
     assert.match(migrator, /validate_no_credentials/);
