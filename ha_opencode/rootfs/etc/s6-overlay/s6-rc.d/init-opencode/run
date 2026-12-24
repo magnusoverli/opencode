@@ -150,7 +150,7 @@ export PATH="/usr/local/bin:/usr/bin:/bin:${PATH}"
 export OPENCODE_DISABLE_AUTOUPDATE=true
 
 rm -rf "${OPENCODE_TMPDIR}"
-mkdir -p /data/.local/share/opencode /data/.local/state/opencode /data/.config/opencode "${NPM_CONFIG_PREFIX}" "${OPENCODE_TMPDIR}"
+mkdir -p /data/.local/share/opencode /data/.local/state/opencode /data/.config/opencode "${NPM_CONFIG_PREFIX}" "${OPENCODE_TMPDIR}" /data/.pnpm-global
 chmod 711 /data
 chmod 700 /data/.local/share/opencode /data/.local/state/opencode /data/.config/opencode "${OPENCODE_TMPDIR}"
 if [ -d /data/.ssh ]; then chmod 700 /data/.ssh; fi
